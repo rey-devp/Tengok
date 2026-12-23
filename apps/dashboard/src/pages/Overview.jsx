@@ -144,7 +144,7 @@ export default function Overview() {
                   </span>
                 </div>
               </div>
-              {latency.length > 1 ? (
+              {latency.length > 0 ? (
                 <ResponsiveContainer width="100%" height={200}>
                   <AreaChart data={latency} margin={{ top: 4, right: 4, bottom: 0, left: -12 }}>
                     <defs>
@@ -174,6 +174,7 @@ export default function Overview() {
                       stroke="#FF45A8"
                       strokeWidth={1.5}
                       fill="url(#latencyFill)"
+                      dot={latency.length < 12}
                       name="p95"
                     />
                     <Line
@@ -181,7 +182,7 @@ export default function Overview() {
                       dataKey="p50"
                       stroke="#7553FF"
                       strokeWidth={2}
-                      dot={false}
+                      dot={latency.length < 12}
                       name="p50"
                     />
                   </AreaChart>

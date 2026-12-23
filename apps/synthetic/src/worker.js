@@ -12,10 +12,18 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { chromium } from 'playwright'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, or, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
-import { screenshots, syntheticMonitors, syntheticRuns, events } from '@tengok/db/schema'
+import {
+  events,
+  lighthouseJobs,
+  lighthouseReports,
+  screenshots,
+  syntheticMonitors,
+  syntheticRuns,
+} from '@tengok/db/schema'
+import { runLighthouse } from './lighthouse.js'
 
 // --- .env loader (Bun only auto-loads from cwd; walk up to the repo root) ---
 function loadEnv() {
@@ -85,6 +93,65 @@ async function cleanupOldEvents() {
   await db.delete(events).where(
     sql`${events.createdAt} < now() - make_interval(days => ${RETENTION_DAYS})`,
   )
+}
+
+// Lighthouse jobs (S2): pick one pending job per loop and produce a report.
+async function processLighthouseJobs() {
+  const [job] = await db
+    .select()
+    .from(lighthouseJobs)
+    .where(eq(lighthouseJobs.status, 'pending'))
+    .orderBy(asc(lighthouseJobs.createdAt))
+    .limit(1)
+  if (!job) return
+
+  await db
+    .update(lighthouseJobs)
+    .set({ status: 'running', startedAt: new Date() })
+    .where(eq(lighthouseJobs.id, job.id))
+
+  try {
+    const { file, summary } = await runLighthouse(job.url, { device: job.device })
+
+    let monitorId = null
+    if (job.runId) {
+      const [run] = await db
+        .select({ monitorId: syntheticRuns.monitorId })
+        .from(syntheticRuns)
+        .where(eq(syntheticRuns.id, job.runId))
+        .limit(1)
+      monitorId = run?.monitorId ?? null
+    }
+
+    const repoRoot = path.join(import.meta.dirname, '../../..')
+    await db.insert(lighthouseReports).values({
+      jobId: job.id,
+      monitorId,
+      runId: job.runId,
+      url: summary.url,
+      device: job.device,
+      scores: summary.scores,
+      metrics: summary.metrics,
+      pageWeight: summary.pageWeight,
+      audits: summary.audits,
+      rawPath: path.relative(repoRoot, file).replaceAll('\\', '/'),
+    })
+    await db
+      .update(lighthouseJobs)
+      .set({ status: 'done', finishedAt: new Date() })
+      .where(eq(lighthouseJobs.id, job.id))
+    console.log(`[synthetic] lighthouse report ready for ${summary.url}`)
+  } catch (err) {
+    await db
+      .update(lighthouseJobs)
+      .set({
+        status: 'failed',
+        errorMessage: String(err?.message ?? err).slice(0, 500),
+        finishedAt: new Date(),
+      })
+      .where(eq(lighthouseJobs.id, job.id))
+    console.log(`[synthetic] lighthouse job failed: ${err?.message ?? err}`)
+  }
 }
 
 async function runCheck(browser, monitor) {
@@ -191,6 +258,7 @@ while (!stopping) {
       `[synthetic] ${monitor.name} -> ${run.status} (${run.latencyMs ?? '-'} ms, LCP ${run.lcpMs ?? '-'} ms)`,
     )
   }
+  await processLighthouseJobs()
   if (ONCE) break
   await new Promise((resolve) => setTimeout(resolve, POLL_MS))
 }

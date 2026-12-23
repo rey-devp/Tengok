@@ -130,10 +130,10 @@ export default function SyntheticDetail() {
     return (
       <>
         <Link
-          to="/synthetic"
+          to="/synthetic/monitoring"
           className="mb-3 inline-flex items-center gap-1.5 text-[12px] text-muted hover:text-ink"
         >
-          <ArrowLeft size={13} /> Synthetic Monitoring
+          <ArrowLeft size={13} /> Monitoring
         </Link>
         <Card className="flex flex-col items-center gap-3 border-danger/30 p-10 text-center">
           <AlertTriangle size={20} className="text-danger" />
@@ -149,10 +149,10 @@ export default function SyntheticDetail() {
   return (
     <>
       <Link
-        to="/synthetic"
+        to="/synthetic/monitoring"
         className="mb-3 inline-flex items-center gap-1.5 text-[12px] text-muted hover:text-ink"
       >
-        <ArrowLeft size={13} /> Synthetic Monitoring
+        <ArrowLeft size={13} /> Monitoring
       </Link>
 
       <PageHeader
@@ -206,7 +206,7 @@ export default function SyntheticDetail() {
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-2">
           <h2 className="mb-3 text-[14px] font-semibold">Latency</h2>
-          {latencyData.length > 1 ? (
+          {latencyData.length > 0 ? (
             <ResponsiveContainer width="100%" height={180}>
               <LineChart data={latencyData} margin={{ top: 4, right: 4, bottom: 0, left: -12 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#3A3050" vertical={false} />
@@ -230,7 +230,7 @@ export default function SyntheticDetail() {
                   dataKey="latency"
                   stroke="#7553FF"
                   strokeWidth={2}
-                  dot={false}
+                  dot={latencyData.length < 12}
                   name="latency"
                 />
               </LineChart>

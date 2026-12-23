@@ -14,9 +14,6 @@ build/
 data/
 *.log
 
-# drizzle
-apps/api/drizzle/meta/_journal.json.bak
-
 # OS / editor
 .DS_Store
 Thumbs.db

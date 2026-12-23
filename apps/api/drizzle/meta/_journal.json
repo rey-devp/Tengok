@@ -15,6 +15,13 @@
       "when": 1798010995860,
       "tag": "0001_fair_jasper_sitwell",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798015693467,
+      "tag": "0002_dusty_archangel",
+      "breakpoints": true
     }
   ]
 }

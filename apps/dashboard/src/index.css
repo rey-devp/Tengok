@@ -46,3 +46,30 @@
     scrollbar-color: var(--color-line) transparent;
   }
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  body {
+    background: white;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .report-paper {
+    max-width: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .report-paper section,
+  .report-paper article {
+    break-inside: avoid;
+  }
+}

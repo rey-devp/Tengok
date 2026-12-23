@@ -1,13 +1,18 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import { api } from './lib/api'
 import Login from './pages/Login'
 
 const Overview = lazy(() => import('./pages/Overview'))
-const Synthetic = lazy(() => import('./pages/Synthetic'))
-const SyntheticNew = lazy(() => import('./pages/SyntheticNew'))
+const SyntheticLayout = lazy(() => import('./pages/SyntheticLayout'))
+const Scenarios = lazy(() => import('./pages/Scenarios'))
+const ScenarioNew = lazy(() => import('./pages/ScenarioNew'))
+const Monitoring = lazy(() => import('./pages/Monitoring'))
 const SyntheticDetail = lazy(() => import('./pages/SyntheticDetail'))
+const Reports = lazy(() => import('./pages/Reports'))
+const ReportDetail = lazy(() => import('./pages/ReportDetail'))
+const Analyze = lazy(() => import('./pages/Analyze'))
 const Heatmaps = lazy(() => import('./pages/Heatmaps'))
 const HeatmapDetail = lazy(() => import('./pages/HeatmapDetail'))
 const Settings = lazy(() => import('./pages/Settings'))
@@ -47,9 +52,16 @@ export default function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<Overview />} />
-          <Route path="/synthetic" element={<Synthetic />} />
-          <Route path="/synthetic/new" element={<SyntheticNew />} />
-          <Route path="/synthetic/:id" element={<SyntheticDetail />} />
+          <Route path="/synthetic" element={<SyntheticLayout />}>
+            <Route index element={<Navigate to="scenarios" replace />} />
+            <Route path="scenarios" element={<Scenarios />} />
+            <Route path="scenarios/new" element={<ScenarioNew />} />
+            <Route path="monitoring" element={<Monitoring />} />
+            <Route path="monitoring/:id" element={<SyntheticDetail />} />
+            <Route path="reports" element={<Reports />} />
+            <Route path="reports/:reportId" element={<ReportDetail />} />
+            <Route path="analyze" element={<Analyze />} />
+          </Route>
           <Route path="/heatmaps" element={<Heatmaps />} />
           <Route path="/heatmaps/:pageId" element={<HeatmapDetail />} />
           <Route path="/settings" element={<Settings />} />

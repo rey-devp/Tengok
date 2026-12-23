@@ -17,6 +17,15 @@ import {
 } from './routes/monitors.js'
 import { overview } from './routes/overview.js'
 import { deleteAllEvents, getProject, rotateKey, updateProject } from './routes/project.js'
+import {
+  createAnalyzeJob,
+  getAnalyzeJob,
+  getReport,
+  listAnalyzeJobs,
+  listReports,
+  listRuns,
+  requestRunReport,
+} from './routes/reports.js'
 
 const SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok.js')
 const SCREENSHOTS_DIR = path.join(import.meta.dir, '../../../data/screenshots')
@@ -33,6 +42,13 @@ const dashboardApi = new Elysia({ prefix: '/api/v1' })
   .patch('/synthetic/monitors/:id', updateMonitor)
   .delete('/synthetic/monitors/:id', deleteMonitor)
   .post('/synthetic/monitors/:id/run', runMonitorNow)
+  .get('/synthetic/runs', listRuns)
+  .post('/synthetic/runs/:runId/report', requestRunReport)
+  .post('/synthetic/analyze', createAnalyzeJob)
+  .get('/synthetic/analyze', listAnalyzeJobs)
+  .get('/synthetic/analyze/:id', getAnalyzeJob)
+  .get('/synthetic/reports', listReports)
+  .get('/synthetic/reports/:id', getReport)
   .get('/project', getProject)
   .patch('/project', updateProject)
   .post('/project/rotate-key', rotateKey)

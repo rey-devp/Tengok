@@ -19,7 +19,7 @@ export default function Topbar() {
   }, [])
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-base/80 px-6 backdrop-blur">
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-base/80 px-6 backdrop-blur print:hidden">
       <div className="flex items-center gap-3">
         <button className="flex items-center gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] font-medium hover:border-muted/40">
           <span className="size-1.5 rounded-full bg-lime" />

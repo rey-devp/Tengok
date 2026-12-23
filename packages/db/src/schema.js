@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -12,8 +13,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
-export const eventType = pgEnum('event_type', ['click', 'scroll', 'mousemove'])
-export const runStatus = pgEnum('run_status', ['up', 'degraded', 'down'])
+const eventType = pgEnum('event_type', ['click', 'scroll', 'mousemove'])
+const runStatus = pgEnum('run_status', ['up', 'degraded', 'down'])
 
 export const projects = pgTable('projects', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -109,4 +110,41 @@ export const syntheticRuns = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index('runs_monitor_started_idx').on(t.monitorId, t.startedAt)],
+)
+
+export const lighthouseJobs = pgTable('lighthouse_jobs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  url: text('url').notNull(),
+  device: text('device').notNull().default('desktop'),
+  source: text('source').notNull().default('analyze'), // 'analyze' | 'run'
+  runId: uuid('run_id').references(() => syntheticRuns.id, { onDelete: 'set null' }),
+  status: text('status').notNull().default('pending'), // pending | running | done | failed
+  errorMessage: text('error_message'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+})
+
+export const lighthouseReports = pgTable(
+  'lighthouse_reports',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    jobId: uuid('job_id').references(() => lighthouseJobs.id, { onDelete: 'cascade' }),
+    monitorId: uuid('monitor_id').references(() => syntheticMonitors.id, {
+      onDelete: 'set null',
+    }),
+    runId: uuid('run_id').references(() => syntheticRuns.id, { onDelete: 'set null' }),
+    url: text('url').notNull(),
+    device: text('device').notNull(),
+    scores: jsonb('scores').notNull(),
+    metrics: jsonb('metrics').notNull(),
+    pageWeight: jsonb('page_weight').notNull(),
+    audits: jsonb('audits').notNull(),
+    rawPath: text('raw_path').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('reports_url_idx').on(t.url),
+    index('reports_created_idx').on(t.createdAt),
+  ],
 )

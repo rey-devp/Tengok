@@ -39,6 +39,24 @@ export const api = {
   deleteMonitor: (id) => request(`/v1/synthetic/monitors/${id}`, { method: 'DELETE' }),
   runMonitor: (id) => request(`/v1/synthetic/monitors/${id}/run`, { method: 'POST' }),
 
+  runs: ({ monitorId, status, from } = {}) => {
+    const params = new URLSearchParams()
+    if (monitorId) params.set('monitorId', monitorId)
+    if (status) params.set('status', status)
+    if (from) params.set('from', from)
+    return request(`/v1/synthetic/runs?${params}`)
+  },
+  requestReport: (runId) => request(`/v1/synthetic/runs/${runId}/report`, { method: 'POST' }),
+  analyze: (body) => request('/v1/synthetic/analyze', { method: 'POST', body }),
+  analyzeJobs: () => request('/v1/synthetic/analyze'),
+  reports: ({ device, from } = {}) => {
+    const params = new URLSearchParams()
+    if (device && device !== 'all') params.set('device', device)
+    if (from) params.set('from', from)
+    return request(`/v1/synthetic/reports?${params}`)
+  },
+  report: (id) => request(`/v1/synthetic/reports/${id}`),
+
   project: () => request('/v1/project'),
   updateProject: (body) => request('/v1/project', { method: 'PATCH', body }),
   rotateKey: () => request('/v1/project/rotate-key', { method: 'POST' }),

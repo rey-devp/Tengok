@@ -41,7 +41,7 @@ export default function SyntheticNew() {
         device,
         enabled,
       })
-      navigate(`/synthetic/${monitor.id}`)
+      navigate(`/synthetic/monitoring/${monitor.id}`)
     } catch (err) {
       setError(err.message)
       setSubmitting(false)
@@ -51,7 +51,7 @@ export default function SyntheticNew() {
   return (
     <>
       <PageHeader
-        title="New monitor"
+        title="New scenario"
         description="Daftarkan URL yang akan dicek secara terjadwal oleh synthetic runner."
       />
 
@@ -149,7 +149,7 @@ export default function SyntheticNew() {
             <Button type="submit" disabled={submitting}>
               {submitting ? 'Creating...' : 'Create monitor'}
             </Button>
-            <Button as={Link} to="/synthetic" variant="outline">
+            <Button as={Link} to="/synthetic/scenarios" variant="outline">
               Cancel
             </Button>
           </div>

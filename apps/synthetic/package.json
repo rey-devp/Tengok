@@ -8,7 +8,9 @@
   },
   "dependencies": {
     "@tengok/db": "workspace:*",
+    "chrome-launcher": "^1.2.3",
     "drizzle-orm": "^0.45.4",
+    "lighthouse": "^13.9.1",
     "playwright": "^1.66.1",
     "postgres": "^4.3.0"
   }

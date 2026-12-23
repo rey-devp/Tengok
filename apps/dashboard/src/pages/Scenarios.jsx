@@ -14,7 +14,6 @@ import {
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
-import PageHeader from '../components/ui/PageHeader'
 import StatusPill from '../components/ui/StatusPill'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/format'
@@ -71,15 +70,14 @@ export default function Synthetic() {
 
   return (
     <>
-      <PageHeader
-        title="Synthetic Monitoring"
-        description="Pengecekan terjadwal yang mensimulasikan pengunjung untuk mengukur uptime, latency, dan Web Vitals."
-        actions={
-          <Button as={Link} to="/synthetic/new">
-            <Plus size={14} /> New monitor
-          </Button>
-        }
-      />
+      <div className="mb-4 flex items-center justify-between">
+        <p className="text-[12px] text-muted">
+          {monitors.length} scenario{monitors.length === 1 ? '' : 's'}
+        </p>
+        <Button as={Link} to="/synthetic/scenarios/new" size="sm">
+          <Plus size={14} /> New scenario
+        </Button>
+      </div>
 
       {state === 'loading' && (
         <div className="grid gap-4 md:grid-cols-2">
@@ -105,8 +103,8 @@ export default function Synthetic() {
           <p className="max-w-md text-[12px] text-muted">
             Buat monitor pertama untuk mulai mengecek uptime, latency, dan Web Vitals sebuah URL.
           </p>
-          <Button as={Link} to="/synthetic/new" size="sm" className="mt-2">
-            <Plus size={13} /> New monitor
+          <Button as={Link} to="/synthetic/scenarios/new" size="sm" className="mt-2">
+            <Plus size={13} /> New scenario
           </Button>
         </Card>
       )}
@@ -122,7 +120,7 @@ export default function Synthetic() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <Link
-                      to={`/synthetic/${m.id}`}
+                      to={`/synthetic/monitoring/${m.id}`}
                       className="text-[14px] font-semibold hover:text-brand"
                     >
                       {m.name}

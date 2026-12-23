@@ -134,6 +134,35 @@ Contoh create:
 | POST | `/api/v1/project/rotate-key` | Generate API key baru |
 | DELETE | `/api/v1/events` | Hapus semua event interaksi |
 
+### Synthetic runs & reports
+
+| Method | Path | Keterangan |
+|---|---|---|
+| GET | `/api/v1/synthetic/runs?monitorId=&status=&from=&to=` | Tabel run lintas monitor (max 100) |
+| POST | `/api/v1/synthetic/runs/:runId/report` | Antrikan report Lighthouse untuk run ini |
+| POST | `/api/v1/synthetic/analyze` | Body `{ url, device? }` → `202 { job }` (rate limit 5/menit) |
+| GET | `/api/v1/synthetic/analyze/:id` | `{ job, report }` - status `pending`/`running`/`done`/`failed` |
+| GET | `/api/v1/synthetic/reports?url=&device=&from=&to=` | List report (max 50, terbaru dulu; `url` dicocokkan parsial) |
+| GET | `/api/v1/synthetic/reports/:id` | Detail report: scores, metrics, pageWeight, audits, rawPath |
+| GET | `/api/v1/synthetic/analyze` | 20 job analyze terakhir + `reportId` jika selesai |
+
+Contoh report:
+
+```json
+{
+  "report": {
+    "id": "...",
+    "url": "https://example.com/",
+    "device": "desktop",
+    "scores": { "performance": 96, "accessibility": 96, "bestPractices": 100, "seo": 80 },
+    "metrics": { "lcp": 1098, "tbt": 62, "cls": 0, "fcp": 1040, "speedIndex": 1200, "ttfb": 39, "startRender": 500, "visuallyComplete": 3000 },
+    "pageWeight": { "total": 2145, "items": [{ "type": "script", "size": 1599 }] },
+    "audits": [{ "id": "lcp-discovery-insight", "category": "performance", "group": "insights", "savingsMs": 120 }],
+    "rawPath": "data/reports/<uuid>.json"
+  }
+}
+```
+
 ### `GET /api/v1/screenshots/:id`
 
 Mengembalikan file PNG dari run synthetic (atau `404`).
