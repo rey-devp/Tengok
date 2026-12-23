@@ -13,15 +13,15 @@ Built with a privacy-first mindset: everything runs on your own infrastructure, 
 
 ## Features
 
-| Area | Detail |
-|---|---|
-| **Heatmaps** | Click / scroll / move modes, device + date filters, opacity, top elements, scroll-depth summary, "limited data" badge when sessions are low |
+| Area                           | Detail                                                                                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Heatmaps**             | Click / scroll / move modes, device + date filters, opacity, top elements, scroll-depth summary, "limited data" badge when sessions are low                 |
 | **Synthetic monitoring** | CRUD monitors, scheduled Playwright checks (desktop/mobile viewport), HTTP status, latency, LCP, CLS, screenshots, up/degraded/down thresholds, run history |
-| **Overview** | Uptime, average LCP, tracked sessions, latency chart, monitor status, top pages, recent runs |
-| **SDK** | ~4 KB vanilla tracker: batched `sendBeacon` delivery, session id, selector generation |
-| **Settings** | Project name, API key rotate, install snippet, data retention + delete events |
-| **Auth (optional)** | Single-admin password login with HTTP-only session cookie; disabled unless `ADMIN_PASSWORD` is set |
-| **Retention** | Events older than `EVENT_RETENTION_DAYS` (default 30) are purged hourly by the worker |
+| **Overview**             | Uptime, average LCP, tracked sessions, latency chart, monitor status, top pages, recent runs                                                                |
+| **SDK**                  | ~4 KB vanilla tracker: batched `sendBeacon` delivery, session id, selector generation                                                                     |
+| **Settings**             | Project name, API key rotate, install snippet, data retention + delete events                                                                               |
+| **Auth (optional)**      | Single-admin password login with HTTP-only session cookie; disabled unless `ADMIN_PASSWORD` is set                                                        |
+| **Retention**            | Events older than `EVENT_RETENTION_DAYS` (default 30) are purged hourly by the worker                                                                     |
 
 ## Architecture
 
@@ -95,25 +95,25 @@ Open the dashboard, go to **Demo site**, enable tracking and interact with the p
 
 ## Environment variables
 
-| Variable | Required | Used by | Description |
-|---|---|---|---|
-| `DATABASE_URL` | yes | API, worker | Pooled Postgres connection string |
-| `DATABASE_URL_DIRECT` | recommended | drizzle-kit | Direct connection string for migrations |
-| `API_PORT` | no | API | Default `3001` |
-| `DASHBOARD_ORIGIN` | no | API | CORS origin, default reflects request |
-| `ADMIN_PASSWORD` | no | API | Enables login + session guard when set |
-| `EVENT_RETENTION_DAYS` | no | worker | Event retention window, default `30` |
-| `TENGOK_API_URL` | no | dashboard (dev) | Vite proxy target, default `http://localhost:3001` |
+| Variable                 | Required    | Used by         | Description                                          |
+| ------------------------ | ----------- | --------------- | ---------------------------------------------------- |
+| `DATABASE_URL`         | yes         | API, worker     | Pooled Postgres connection string                    |
+| `DATABASE_URL_DIRECT`  | recommended | drizzle-kit     | Direct connection string for migrations              |
+| `API_PORT`             | no          | API             | Default `3001`                                     |
+| `DASHBOARD_ORIGIN`     | no          | API             | CORS origin, default reflects request                |
+| `ADMIN_PASSWORD`       | no          | API             | Enables login + session guard when set               |
+| `EVENT_RETENTION_DAYS` | no          | worker          | Event retention window, default `30`               |
+| `TENGOK_API_URL`       | no          | dashboard (dev) | Vite proxy target, default `http://localhost:3001` |
 
 ## Scripts
 
-| Command | Description |
-|---|---|
-| `bun run dev:dashboard` | Vite dev server |
-| `bun run dev:api` | API with watch mode |
-| `bun run dev:synthetic` | Synthetic worker loop |
-| `bun run build` | Production build of the dashboard |
-| `bun test` | Unit tests (auth, payload parsing, formatting) |
+| Command                   | Description                                    |
+| ------------------------- | ---------------------------------------------- |
+| `bun run dev:dashboard` | Vite dev server                                |
+| `bun run dev:api`       | API with watch mode                            |
+| `bun run dev:synthetic` | Synthetic worker loop                          |
+| `bun run build`         | Production build of the dashboard              |
+| `bun test`              | Unit tests (auth, payload parsing, formatting) |
 
 ## API
 
@@ -135,10 +135,6 @@ Full reference: [docs/API.md](docs/API.md). Quick summary:
 - Single project per instance (multi-tenancy is out of scope).
 - Auth sessions live in memory and reset when the API restarts.
 - No session replay.
-
-## Roadmap (TA continuation)
-
-See [docs/TA-NOTES.md](docs/TA-NOTES.md): real-user Web Vitals, funnel analysis, alerts, synthetic-vs-RUM comparison, session replay.
 
 ## License
 
