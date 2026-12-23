@@ -1,0 +1,94 @@
+import { Elysia } from 'elysia'
+import { cors } from '@elysiajs/cors'
+import { eq, sql } from 'drizzle-orm'
+import path from 'node:path'
+import { db } from '@tengok/db'
+import { screenshots } from '@tengok/db/schema'
+import { guard, login, logout, me } from './auth.js'
+import { collectHandler } from './routes/collect.js'
+import { listPages, pageEvents } from './routes/pages.js'
+import {
+  createMonitor,
+  deleteMonitor,
+  getMonitor,
+  listMonitors,
+  runMonitorNow,
+  updateMonitor,
+} from './routes/monitors.js'
+import { overview } from './routes/overview.js'
+import { deleteAllEvents, getProject, rotateKey, updateProject } from './routes/project.js'
+
+const SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok.js')
+const SCREENSHOTS_DIR = path.join(import.meta.dir, '../../../data/screenshots')
+
+// Dashboard API - requires a session when ADMIN_PASSWORD is configured.
+const dashboardApi = new Elysia({ prefix: '/api/v1' })
+  .onBeforeHandle(guard)
+  .get('/overview', overview)
+  .get('/pages', listPages)
+  .get('/pages/:id/events', pageEvents)
+  .get('/synthetic/monitors', listMonitors)
+  .post('/synthetic/monitors', createMonitor)
+  .get('/synthetic/monitors/:id', getMonitor)
+  .patch('/synthetic/monitors/:id', updateMonitor)
+  .delete('/synthetic/monitors/:id', deleteMonitor)
+  .post('/synthetic/monitors/:id/run', runMonitorNow)
+  .get('/project', getProject)
+  .patch('/project', updateProject)
+  .post('/project/rotate-key', rotateKey)
+  .delete('/events', deleteAllEvents)
+  .get('/screenshots/:id', async ({ params, set }) => {
+    if (!db) {
+      set.status = 503
+      return { error: 'database_not_configured' }
+    }
+    const [shot] = await db
+      .select()
+      .from(screenshots)
+      .where(eq(screenshots.id, params.id))
+      .limit(1)
+    if (!shot) {
+      set.status = 404
+      return { error: 'screenshot_not_found' }
+    }
+    const file = Bun.file(path.join(SCREENSHOTS_DIR, shot.storagePath))
+    if (!(await file.exists())) {
+      set.status = 404
+      return { error: 'file_missing' }
+    }
+    return new Response(file, { headers: { 'cache-control': 'public, max-age=3600' } })
+  })
+
+export const app = new Elysia()
+  .use(cors({ origin: process.env.DASHBOARD_ORIGIN ?? true }))
+  .get('/api/health', async () => {
+    let database = 'not_configured'
+    if (db) {
+      try {
+        await db.execute(sql`select 1`)
+        database = 'ok'
+      } catch {
+        database = 'error'
+      }
+    }
+    return {
+      status: 'ok',
+      service: 'tengok-api',
+      database,
+      timestamp: new Date().toISOString(),
+    }
+  })
+  .post('/api/auth/login', login)
+  .get('/api/auth/me', me)
+  .post('/api/auth/logout', logout)
+  .post('/api/v1/collect', collectHandler)
+  .use(dashboardApi)
+  .get('/tengok.js', () => {
+    const file = Bun.file(SDK_PATH)
+    return new Response(file, {
+      headers: {
+        'content-type': 'application/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+    })
+  })

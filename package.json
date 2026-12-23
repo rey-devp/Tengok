@@ -1,0 +1,15 @@
+{
+  "name": "tengok",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:dashboard": "bun run --filter tengok-dashboard dev",
+    "dev:api": "bun run --filter tengok-api dev",
+    "dev:synthetic": "bun run --filter tengok-synthetic start",
+    "test": "bun test",
+    "build": "bun run --filter tengok-dashboard build"
+  }
+}
