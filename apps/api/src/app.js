@@ -29,6 +29,7 @@ import {
 
 const SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok.js')
 const SCREENSHOTS_DIR = path.join(import.meta.dir, '../../../data/screenshots')
+const DIST_DIR = path.resolve(import.meta.dir, '../../dashboard/dist')
 
 // Dashboard API - requires a session when ADMIN_PASSWORD is configured.
 const dashboardApi = new Elysia({ prefix: '/api/v1' })
@@ -107,4 +108,36 @@ export const app = new Elysia()
         'cache-control': 'no-store',
       },
     })
+  })
+  // Serve the built dashboard (SPA) from the same origin when available.
+  // On a deployed instance this makes FE + BE a single origin: no CORS,
+  // cookies just work.
+  .get('/*', async ({ request, set }) => {
+    const { pathname } = new URL(request.url)
+    if (pathname.startsWith('/api/')) {
+      set.status = 404
+      return { error: 'not_found' }
+    }
+
+    const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1))
+    const candidate = path.resolve(DIST_DIR, rel)
+    if (candidate !== DIST_DIR && !candidate.startsWith(DIST_DIR + path.sep)) {
+      set.status = 403
+      return { error: 'forbidden' }
+    }
+
+    const file = Bun.file(candidate)
+    if (await file.exists()) {
+      return new Response(file, {
+        headers: file.type ? { 'content-type': file.type } : undefined,
+      })
+    }
+
+    // SPA fallback: unknown routes render the dashboard shell.
+    const index = Bun.file(path.join(DIST_DIR, 'index.html'))
+    if (!(await index.exists())) {
+      set.status = 404
+      return { error: 'dashboard_not_built', hint: 'Run "bun run build".' }
+    }
+    return new Response(index, { headers: { 'content-type': 'text/html; charset=utf-8' } })
   })

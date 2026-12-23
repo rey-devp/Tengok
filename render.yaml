@@ -1,0 +1,20 @@
+# Render Blueprint - deploy dengan "New > Blueprint" di dashboard Render.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: tengok
+    runtime: bun
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: bun install && bun run build
+    startCommand: bun apps/api/src/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: BUN_VERSION
+        value: 1.3.5
+      # Isi manual di dashboard Render (jangan commit secret):
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
