@@ -13,6 +13,34 @@ async function request(path, { method = 'GET', body } = {}) {
   return res.json()
 }
 
+function buildHeatmapParams({
+  selector,
+  type,
+  device,
+  from,
+  to,
+  limit,
+  visitorType,
+  referrerHost,
+  utmSource,
+  utmCampaign,
+  browser,
+} = {}) {
+  const params = new URLSearchParams()
+  if (selector) params.set('selector', selector)
+  if (type) params.set('type', type)
+  if (device && device !== 'all') params.set('device', device)
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  if (limit) params.set('limit', limit)
+  if (visitorType && visitorType !== 'all') params.set('visitorType', visitorType)
+  if (referrerHost) params.set('referrerHost', referrerHost)
+  if (utmSource) params.set('utmSource', utmSource)
+  if (utmCampaign) params.set('utmCampaign', utmCampaign)
+  if (browser && browser !== 'all') params.set('browser', browser)
+  return params
+}
+
 export const api = {
   me: () => fetch(BASE + '/auth/me').then((r) => r.json()),
   login: (password) => request('/auth/login', { method: 'POST', body: { password } }),
@@ -20,14 +48,20 @@ export const api = {
 
   overview: () => request('/v1/overview'),
   pages: () => request('/v1/pages'),
-  pageEvents: (id, { type, device, from, to, limit } = {}) => {
+  pageEvents: (id, filters) => request(`/v1/pages/${id}/events?${buildHeatmapParams(filters)}`),
+  pageSessions: (id, filters) =>
+    request(`/v1/pages/${id}/sessions?${buildHeatmapParams(filters)}`),
+  sessionEvents: (sessionId) => request(`/v1/sessions/${sessionId}/events`),
+  sessionReplay: (sessionId) => request(`/v1/sessions/${sessionId}/replay`),
+  requestScreenshot: (id, device, reason) =>
+    request(`/v1/pages/${id}/screenshot-jobs`, { method: 'POST', body: { device, reason } }),
+  screenshotJobs: (id) => request(`/v1/pages/${id}/screenshot-jobs`),
+  pageScreenshot: (id, { device, asOf } = {}) => {
     const params = new URLSearchParams()
-    if (type) params.set('type', type)
     if (device && device !== 'all') params.set('device', device)
-    if (from) params.set('from', from)
-    if (to) params.set('to', to)
-    if (limit) params.set('limit', limit)
-    return request(`/v1/pages/${id}/events?${params}`)
+    if (asOf) params.set('asOf', asOf)
+    const query = params.toString()
+    return `${BASE}/v1/pages/${id}/screenshot${query ? `?${query}` : ''}`
   },
 
   monitors: () => request('/v1/synthetic/monitors'),
@@ -56,6 +90,26 @@ export const api = {
     return request(`/v1/synthetic/reports?${params}`)
   },
   report: (id) => request(`/v1/synthetic/reports/${id}`),
+
+  insights: () => request('/v1/insights'),
+  insight: (id) => request(`/v1/insights/${id}`),
+  createInsight: (body) => request('/v1/insights', { method: 'POST', body }),
+  updateInsight: (id, body) => request(`/v1/insights/${id}`, { method: 'PATCH', body }),
+  deleteInsight: (id) => request(`/v1/insights/${id}`, { method: 'DELETE' }),
+  createInsightShare: (id, body) =>
+    request(`/v1/insights/${id}/shares`, { method: 'POST', body }),
+  insightShares: (id) => request(`/v1/insights/${id}/shares`),
+  revokeInsightShare: (id, shareId) =>
+    request(`/v1/insights/${id}/shares/${shareId}`, { method: 'DELETE' }),
+  publicInsight: (token) => request(`/v1/public/insights/${token}/data`),
+  publicInsightScreenshot: (token) => `${BASE}/v1/public/insights/${token}/screenshot`,
+
+  surveys: () => request('/v1/feedback/surveys'),
+  createSurvey: (body) => request('/v1/feedback/surveys', { method: 'POST', body }),
+  updateSurvey: (id, body) => request(`/v1/feedback/surveys/${id}`, { method: 'PATCH', body }),
+  deleteSurvey: (id) => request(`/v1/feedback/surveys/${id}`, { method: 'DELETE' }),
+  responses: ({ surveyId } = {}) =>
+    request(`/v1/feedback/responses${surveyId ? `?surveyId=${surveyId}` : ''}`),
 
   project: () => request('/v1/project'),
   updateProject: (body) => request('/v1/project', { method: 'PATCH', body }),

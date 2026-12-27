@@ -6,7 +6,15 @@ import { db } from '@tengok/db'
 import { screenshots } from '@tengok/db/schema'
 import { guard, login, logout, me } from './auth.js'
 import { collectHandler } from './routes/collect.js'
-import { listPages, pageEvents } from './routes/pages.js'
+import {
+  createScreenshotJob,
+  findPageScreenshot,
+  listPages,
+  listScreenshotJobs,
+  pageEvents,
+  pageSessions,
+  sessionEvents,
+} from './routes/pages.js'
 import {
   createMonitor,
   deleteMonitor,
@@ -26,8 +34,32 @@ import {
   listRuns,
   requestRunReport,
 } from './routes/reports.js'
+import {
+  createInsight,
+  createInsightShare,
+  deleteInsight,
+  getInsight,
+  getPublicInsight,
+  listInsightShares,
+  listInsights,
+  publicInsightData,
+  revokeInsightShare,
+  updateInsight,
+} from './routes/insights.js'
+import {
+  createSurvey,
+  deleteSurvey,
+  feedbackConfig,
+  listResponses,
+  listSurveys,
+  submitFeedback,
+  updateSurvey,
+} from './routes/feedback.js'
+import { getSessionReplay, ingestReplayChunk } from './routes/replay.js'
 
 const SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok.js')
+const FEEDBACK_SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok-feedback.js')
+const REPLAY_SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok-replay.js')
 const SCREENSHOTS_DIR = path.join(import.meta.dir, '../../../data/screenshots')
 const DIST_DIR = path.resolve(import.meta.dir, '../../dashboard/dist')
 
@@ -37,6 +69,37 @@ const dashboardApi = new Elysia({ prefix: '/api/v1' })
   .get('/overview', overview)
   .get('/pages', listPages)
   .get('/pages/:id/events', pageEvents)
+  .get('/pages/:id/sessions', pageSessions)
+  .get('/sessions/:sessionId/events', sessionEvents)
+  .get('/sessions/:sessionId/replay', getSessionReplay)
+  .post('/pages/:id/screenshot-jobs', createScreenshotJob)
+  .get('/pages/:id/screenshot-jobs', listScreenshotJobs)
+  .get('/pages/:id/screenshot', async ({ params, query, set }) => {
+    if (!db) {
+      set.status = 503
+      return { error: 'database_not_configured' }
+    }
+    const shot = await findPageScreenshot(params.id, {
+      device: query.device ?? 'all',
+      viewportW: query.viewportW,
+      asOf: query.asOf,
+    })
+    if (!shot) {
+      set.status = 404
+      return { error: 'screenshot_not_found' }
+    }
+    const file = Bun.file(path.join(SCREENSHOTS_DIR, path.basename(shot.storagePath)))
+    if (!(await file.exists())) {
+      set.status = 404
+      return { error: 'file_missing' }
+    }
+    return new Response(file, {
+      headers: {
+        'content-type': file.type || 'image/jpeg',
+        'cache-control': 'public, max-age=3600',
+      },
+    })
+  })
   .get('/synthetic/monitors', listMonitors)
   .post('/synthetic/monitors', createMonitor)
   .get('/synthetic/monitors/:id', getMonitor)
@@ -50,6 +113,19 @@ const dashboardApi = new Elysia({ prefix: '/api/v1' })
   .get('/synthetic/analyze/:id', getAnalyzeJob)
   .get('/synthetic/reports', listReports)
   .get('/synthetic/reports/:id', getReport)
+  .post('/insights', createInsight)
+  .get('/insights', listInsights)
+  .get('/insights/:id', getInsight)
+  .patch('/insights/:id', updateInsight)
+  .delete('/insights/:id', deleteInsight)
+  .post('/insights/:id/shares', createInsightShare)
+  .get('/insights/:id/shares', listInsightShares)
+  .delete('/insights/:id/shares/:shareId', revokeInsightShare)
+  .post('/feedback/surveys', createSurvey)
+  .get('/feedback/surveys', listSurveys)
+  .patch('/feedback/surveys/:id', updateSurvey)
+  .delete('/feedback/surveys/:id', deleteSurvey)
+  .get('/feedback/responses', listResponses)
   .get('/project', getProject)
   .patch('/project', updateProject)
   .post('/project/rotate-key', rotateKey)
@@ -68,7 +144,7 @@ const dashboardApi = new Elysia({ prefix: '/api/v1' })
       set.status = 404
       return { error: 'screenshot_not_found' }
     }
-    const file = Bun.file(path.join(SCREENSHOTS_DIR, shot.storagePath))
+    const file = Bun.file(path.join(SCREENSHOTS_DIR, path.basename(shot.storagePath)))
     if (!(await file.exists())) {
       set.status = 404
       return { error: 'file_missing' }
@@ -99,7 +175,59 @@ export const app = new Elysia()
   .get('/api/auth/me', me)
   .post('/api/auth/logout', logout)
   .post('/api/v1/collect', collectHandler)
+  .get('/api/v1/feedback/config', feedbackConfig)
+  .post('/api/v1/feedback/responses', submitFeedback)
+  .post('/api/v1/replay/chunks', ingestReplayChunk)
+  .get('/api/v1/public/insights/:token/data', publicInsightData)
+  .get('/api/v1/public/insights/:token/screenshot', async ({ params, set }) => {
+    if (!db) {
+      set.status = 503
+      return { error: 'database_not_configured' }
+    }
+    const resolved = await getPublicInsight(params.token)
+    if (!resolved?.page) {
+      set.status = 404
+      return { error: 'invalid_or_expired_share' }
+    }
+    const device = resolved.insight.filters.device
+    const shot = await findPageScreenshot(resolved.page.id, {
+      device: device === 'all' || device === 'tablet' ? 'desktop' : device,
+    })
+    if (!shot) {
+      set.status = 404
+      return { error: 'screenshot_not_found' }
+    }
+    const file = Bun.file(path.join(SCREENSHOTS_DIR, path.basename(shot.storagePath)))
+    if (!(await file.exists())) {
+      set.status = 404
+      return { error: 'file_missing' }
+    }
+    return new Response(file, {
+      headers: {
+        'content-type': file.type || 'image/jpeg',
+        'cache-control': 'public, max-age=3600',
+      },
+    })
+  })
   .use(dashboardApi)
+  .get('/tengok-replay.js', () => {
+    const file = Bun.file(REPLAY_SDK_PATH)
+    return new Response(file, {
+      headers: {
+        'content-type': 'application/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+    })
+  })
+  .get('/tengok-feedback.js', () => {
+    const file = Bun.file(FEEDBACK_SDK_PATH)
+    return new Response(file, {
+      headers: {
+        'content-type': 'application/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+    })
+  })
   .get('/tengok.js', () => {
     const file = Bun.file(SDK_PATH)
     return new Response(file, {

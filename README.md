@@ -15,10 +15,12 @@ Built with a privacy-first mindset: everything runs on your own infrastructure, 
 
 | Area                     | Detail                                                                                                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Heatmaps**             | Click / scroll / move modes, device + date filters, opacity, top elements, scroll-depth summary, "limited data" badge when sessions are low                                                                                                                   |
+| **Heatmaps**             | Click / scroll / move modes over real synthetic screenshots, device + date filters, visitor/referrer/UTM/browser segmentation, data-quality status (no data → ready), clickable top elements with a per-session event timeline, period-over-period comparison, opacity, top elements, scroll-depth summary                                                                                                                   |
 | **Synthetic monitoring** | Tab **Scenarios / Monitoring / Reports / Analyze**: CRUD scenario, scheduled Playwright checks (desktop/mobile), run history, Lighthouse reports (audit scores, metrics, page weight, insights) + on-demand analyze, up/degraded/down thresholds, screenshots |
 | **Overview**             | Uptime, average LCP, tracked sessions, latency chart, monitor status, top pages, recent runs                                                                                                                                                                  |
 | **SDK**                  | ~4 KB vanilla tracker: batched `sendBeacon` delivery, session id, selector generation                                                                                                                                                                         |
+| **Feedback**             | Optional survey widget (rating/choice/text) with responses linked to sessions |
+| **Session replay**       | Optional rrweb recorder snippet; masked inputs, chunked gzip storage, lazy-loaded player |
 | **Settings**             | Project name, API key rotate, install snippet, data retention + delete events                                                                                                                                                                                 |
 | **Auth (optional)**      | Single-admin password login with HTTP-only session cookie; disabled unless `ADMIN_PASSWORD` is set                                                                                                                                                            |
 | **Retention**            | Events older than `EVENT_RETENTION_DAYS` (default 30) are purged hourly by the worker                                                                                                                                                                         |
@@ -130,7 +132,7 @@ Full reference: [docs/API.md](docs/API.md). Quick summary:
 
 ## Known limitations
 
-- The heatmap backdrop currently uses a mock page snapshot; synthetic screenshots are stored and shown on the monitor page, wiring them into the heatmap viewer is a next step.
+- Heatmap screenshots come from synthetic runs matched by path/device; pages without a captured screenshot show an empty state instead of a mock backdrop. Very long pages (>12,000px) fall back to a viewport screenshot.
 - INP is not measured by the synthetic check (no interaction happens); only LCP and CLS are recorded.
 - Single project per instance (multi-tenancy is out of scope).
 - Auth sessions live in memory and reset when the API restarts.

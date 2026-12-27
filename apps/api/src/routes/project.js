@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync, rmSync } from 'node:fs'
+import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { db } from '@tengok/db'
-import { events, projects } from '@tengok/db/schema'
+import { events, projects, replaySessions } from '@tengok/db/schema'
+
+const REPLAYS_DIR = path.join(import.meta.dir, '../../../data/replays')
 
 function noDb(set) {
   set.status = 503
@@ -62,5 +66,11 @@ export async function rotateKey({ set }) {
 export async function deleteAllEvents({ set }) {
   if (!db) return noDb(set)
   await db.delete(events)
+  await db.delete(replaySessions)
+  try {
+    if (existsSync(REPLAYS_DIR)) rmSync(REPLAYS_DIR, { recursive: true, force: true })
+  } catch {
+    /* files may already be gone */
+  }
   return { deleted: true }
 }

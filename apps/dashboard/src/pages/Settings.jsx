@@ -211,7 +211,7 @@ function DataTab() {
           <h2 className="text-[14px] font-semibold text-danger">Danger zone</h2>
         </div>
         <p className="mt-0.5 text-[12px] text-muted">
-          Menghapus semua event yang telah terkumpul. Tindakan ini tidak bisa dibatalkan.
+          Menghapus semua event interaksi dan data replay yang telah terkumpul. Tindakan ini tidak bisa dibatalkan.
         </p>
         <div className="mt-3 flex items-center gap-2">
           <Button variant="danger" size="sm" onClick={removeAll} disabled={deleting}>

@@ -3,5 +3,11 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "main": "src/tengok.js"
+  "main": "src/tengok.js",
+  "scripts": {
+    "build:replay": "bun scripts/build-replay.mjs"
+  },
+  "dependencies": {
+    "rrweb": "^2.4.2"
+  }
 }

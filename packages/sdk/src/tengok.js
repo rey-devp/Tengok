@@ -31,17 +31,58 @@
   var MOVE_THROTTLE = 250
   var SCROLL_STEP = 4
 
-  var sessionId = sessionStorage.getItem('tengok_sid')
+  function createId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      var r = (Math.random() * 16) | 0
+      var v = c === 'x' ? r : (r & 0x3) | 0x8
+      return v.toString(16)
+    })
+  }
+
+  function storageGet(storage, key) {
+    try {
+      return storage.getItem(key)
+    } catch {
+      return null
+    }
+  }
+
+  function storageSet(storage, key, value) {
+    try {
+      storage.setItem(key, value)
+    } catch {
+      /* storage unavailable (private mode, blocked cookies, ...) */
+    }
+  }
+
+  var sessionId = storageGet(sessionStorage, 'tengok_sid')
   if (!sessionId) {
-    sessionId =
-      window.crypto && crypto.randomUUID
-        ? crypto.randomUUID()
-        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
-            var r = (Math.random() * 16) | 0
-            var v = c === 'x' ? r : (r & 0x3) | 0x8
-            return v.toString(16)
-          })
-    sessionStorage.setItem('tengok_sid', sessionId)
+    sessionId = createId()
+    storageSet(sessionStorage, 'tengok_sid', sessionId)
+  }
+
+  var visitorId = storageGet(localStorage, 'tengok_vid')
+  if (!visitorId) {
+    visitorId = createId()
+    storageSet(localStorage, 'tengok_vid', visitorId)
+  }
+
+  var referrerHost = null
+  try {
+    if (document.referrer) referrerHost = new URL(document.referrer).hostname || null
+  } catch {
+    referrerHost = null
+  }
+
+  var utm = new URLSearchParams(location.search)
+  var sessionMeta = {
+    origin: location.origin,
+    visitorId: visitorId,
+    referrerHost: referrerHost,
+    utmSource: utm.get('utm_source'),
+    utmMedium: utm.get('utm_medium'),
+    utmCampaign: utm.get('utm_campaign'),
   }
 
   var queue = []
@@ -69,6 +110,7 @@
   }
 
   function push(type, data) {
+    var doc = document.documentElement
     var evt = {
       type: type,
       path: location.pathname,
@@ -76,7 +118,12 @@
       device: device(),
       viewportW: innerWidth,
       viewportH: innerHeight,
+      documentW: Math.max(doc.scrollWidth, innerWidth),
+      documentH: Math.max(doc.scrollHeight, innerHeight),
       ts: Date.now(),
+    }
+    for (var k in sessionMeta) {
+      if (sessionMeta[k] != null) evt[k] = sessionMeta[k]
     }
     for (var k in data) evt[k] = data[k]
     queue.push(evt)
@@ -110,6 +157,8 @@
       push('click', {
         x: Math.round(e.clientX),
         y: Math.round(e.clientY),
+        pageX: Math.round(scrollX + e.clientX),
+        pageY: Math.round(scrollY + e.clientY),
         selector: selectorFor(e.target),
       })
     },
@@ -125,7 +174,12 @@
       var depth = Math.min(100, Math.round(((scrollY + innerHeight) / height) * 100))
       if (depth >= maxScroll + SCROLL_STEP) {
         maxScroll = depth
-        push('scroll', { scrollDepth: depth, y: Math.round(scrollY) })
+        push('scroll', {
+          scrollDepth: depth,
+          y: Math.round(scrollY),
+          pageX: Math.round(scrollX),
+          pageY: Math.round(scrollY),
+        })
       }
     },
     { passive: true },
@@ -138,7 +192,12 @@
       var now = Date.now()
       if (now - lastMove < MOVE_THROTTLE) return
       lastMove = now
-      push('mousemove', { x: Math.round(e.clientX), y: Math.round(e.clientY) })
+      push('mousemove', {
+        x: Math.round(e.clientX),
+        y: Math.round(e.clientY),
+        pageX: Math.round(scrollX + e.clientX),
+        pageY: Math.round(scrollY + e.clientY),
+      })
     },
     { passive: true },
   )

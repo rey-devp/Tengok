@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@tengok/db'
 import { events, projects, trackedPages } from '@tengok/db/schema'
@@ -8,10 +8,20 @@ const eventSchema = z.object({
   path: z.string().min(1).max(2048),
   sessionId: z.uuid(),
   device: z.enum(['desktop', 'tablet', 'mobile']).catch('desktop'),
+  origin: z.string().max(2048).nullish(),
+  visitorId: z.uuid().nullish(),
+  referrerHost: z.string().max(253).nullish(),
+  utmSource: z.string().max(100).nullish(),
+  utmMedium: z.string().max(100).nullish(),
+  utmCampaign: z.string().max(100).nullish(),
   viewportW: z.number().int().positive().max(10000),
   viewportH: z.number().int().positive().max(10000),
   x: z.number().int().min(0).max(10000).nullish(),
   y: z.number().int().min(0).max(10000).nullish(),
+  pageX: z.number().int().min(0).max(100000).nullish(),
+  pageY: z.number().int().min(0).max(100000).nullish(),
+  documentW: z.number().int().positive().max(100000).nullish(),
+  documentH: z.number().int().positive().max(200000).nullish(),
   scrollDepth: z.number().int().min(0).max(100).nullish(),
   selector: z.string().max(500).nullish(),
   ts: z.number().int().positive().optional(),
@@ -42,6 +52,61 @@ function rateLimited(key, limit = 60, windowMs = 60_000) {
   }
   bucket.count += 1
   return bucket.count > limit
+}
+
+export function detectBrowser(ua = '') {
+  const s = String(ua).toLowerCase()
+  if (!s) return null
+  if (s.includes('edg/') || s.includes('edge/')) return 'edge'
+  if (s.includes('opr/') || s.includes('opera')) return 'opera'
+  if (s.includes('fxios') || s.includes('firefox')) return 'firefox'
+  if (s.includes('crios') || s.includes('chrome') || s.includes('chromium')) return 'chrome'
+  if (s.includes('safari')) return 'safari'
+  return 'other'
+}
+
+function cleanText(value, max) {
+  if (typeof value !== 'string') return null
+  const cleaned = value.trim().slice(0, max)
+  return cleaned || null
+}
+
+/**
+ * Classify each (visitor, session) in a batch as new/returning.
+ * A session is returning when the same visitor already had a different
+ * session before it (in the DB or earlier in this batch).
+ * `existing` is Map<visitorId, Map<sessionId, Date>> of first-seen times.
+ * Returns Map<`${visitorId}:${sessionId}`, 'new'|'returning'>.
+ */
+export function classifyVisitorSessions(sessions, existing) {
+  const result = new Map()
+  const byVisitor = new Map()
+  for (const s of sessions) {
+    if (!s.visitorId) continue
+    const list = byVisitor.get(s.visitorId) ?? []
+    list.push(s)
+    byVisitor.set(s.visitorId, list)
+  }
+
+  for (const [visitorId, list] of byVisitor) {
+    const prior = existing.get(visitorId) ?? new Map()
+    const sorted = [...list].sort(
+      (a, b) => a.startedAt.getTime() - b.startedAt.getTime() || a.sessionId.localeCompare(b.sessionId),
+    )
+    const processed = []
+    for (const session of sorted) {
+      const hasPrior =
+        [...prior.entries()].some(
+          ([sid, firstSeen]) => sid !== session.sessionId && firstSeen < session.startedAt,
+        ) || processed.some((p) => p.sessionId !== session.sessionId)
+      result.set(
+        `${visitorId}:${session.sessionId}`,
+        hasPrior ? 'returning' : 'new',
+      )
+      processed.push(session)
+    }
+  }
+  return result
 }
 
 function safeDate(ts) {
@@ -102,33 +167,92 @@ export async function collectHandler({ request, query, body, set }) {
   const paths = [...new Set(valid.map((e) => e.path))]
   const pageIds = new Map()
   for (const path of paths) {
+    const origin =
+      valid.find((e) => e.path === path && typeof e.origin === 'string' && e.origin)?.origin ??
+      null
     const [page] = await db
       .insert(trackedPages)
-      .values({ projectId: project.id, path })
+      .values({ projectId: project.id, path, origin })
       .onConflictDoUpdate({
         target: [trackedPages.projectId, trackedPages.path],
-        set: { lastSeen: new Date() },
+        set: {
+          lastSeen: new Date(),
+          ...(origin ? { origin } : {}),
+        },
       })
       .returning({ id: trackedPages.id })
     pageIds.set(path, page.id)
   }
 
-  await db.insert(events).values(
-    valid.map((e) => ({
-      projectId: project.id,
-      pageId: pageIds.get(e.path),
-      sessionId: e.sessionId,
-      type: e.type,
-      x: e.x ?? null,
-      y: e.y ?? null,
-      scrollDepth: e.scrollDepth ?? null,
-      viewportW: e.viewportW,
-      viewportH: e.viewportH,
-      device: e.device,
-      selector: e.selector ?? null,
-      createdAt: safeDate(e.ts),
-    })),
-  )
+  const browser = detectBrowser(request.headers.get('user-agent') ?? '')
+  const records = valid.map((e) => ({
+    projectId: project.id,
+    pageId: pageIds.get(e.path),
+    sessionId: e.sessionId,
+    visitorId: e.visitorId ?? null,
+    visitorType: 'unknown',
+    referrerHost: cleanText(e.referrerHost, 253)?.toLowerCase() ?? null,
+    utmSource: cleanText(e.utmSource, 100)?.toLowerCase() ?? null,
+    utmMedium: cleanText(e.utmMedium, 100)?.toLowerCase() ?? null,
+    utmCampaign: cleanText(e.utmCampaign, 100),
+    browser,
+    type: e.type,
+    x: e.x ?? null,
+    y: e.y ?? null,
+    pageX: e.pageX ?? null,
+    pageY: e.pageY ?? null,
+    documentW: e.documentW ?? null,
+    documentH: e.documentH ?? null,
+    scrollDepth: e.scrollDepth ?? null,
+    viewportW: e.viewportW,
+    viewportH: e.viewportH,
+    device: e.device,
+    selector: e.selector ?? null,
+    createdAt: safeDate(e.ts),
+  }))
+
+  // Classify visitor sessions (new vs returning) before inserting.
+  const sessionStarts = new Map()
+  for (const r of records) {
+    if (!r.visitorId) continue
+    const key = `${r.visitorId}:${r.sessionId}`
+    const existing = sessionStarts.get(key)
+    if (!existing || r.createdAt < existing.startedAt) {
+      sessionStarts.set(key, {
+        visitorId: r.visitorId,
+        sessionId: r.sessionId,
+        startedAt: r.createdAt,
+      })
+    }
+  }
+
+  if (sessionStarts.size) {
+    const visitorIds = [...new Set(records.map((r) => r.visitorId).filter(Boolean))]
+    const existingRows = await db
+      .select({
+        visitorId: events.visitorId,
+        sessionId: events.sessionId,
+        firstSeenAt: sql`min(${events.createdAt})`,
+      })
+      .from(events)
+      .where(and(eq(events.projectId, project.id), inArray(events.visitorId, visitorIds)))
+      .groupBy(events.visitorId, events.sessionId)
+
+    const existing = new Map()
+    for (const row of existingRows) {
+      const bySession = existing.get(row.visitorId) ?? new Map()
+      bySession.set(row.sessionId, new Date(row.firstSeenAt))
+      existing.set(row.visitorId, bySession)
+    }
+
+    const classification = classifyVisitorSessions([...sessionStarts.values()], existing)
+    for (const r of records) {
+      if (!r.visitorId) continue
+      r.visitorType = classification.get(`${r.visitorId}:${r.sessionId}`) ?? 'unknown'
+    }
+  }
+
+  await db.insert(events).values(records)
 
   return { accepted: valid.length, rejected }
 }

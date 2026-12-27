@@ -6,7 +6,7 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import PageHeader from '../components/ui/PageHeader'
 import { api } from '../lib/api'
-import { timeAgo } from '../lib/format'
+import { HEATMAP_STATUS, timeAgo } from '../lib/format'
 
 const tints = [
   'from-[#7553ff]/40 to-[#ff45a8]/30',
@@ -134,7 +134,11 @@ export default function Heatmaps() {
                 <PageThumb tint={tints[i % tints.length]} />
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <p className="truncate font-mono text-[12px] font-medium">{p.path}</p>
-                  {p.sessions < 10 && <Badge tone="amber">Data terbatas</Badge>}
+                  {p.dataQuality &&
+                    (() => {
+                      const meta = HEATMAP_STATUS[p.dataQuality.status] ?? HEATMAP_STATUS.no_data
+                      return <Badge tone={meta.tone}>{meta.label}</Badge>
+                    })()}
                 </div>
                 <div className="mt-1.5 flex items-center gap-3 text-[11px] text-muted">
                   <span>{p.events} events</span>
@@ -142,6 +146,20 @@ export default function Heatmaps() {
                   <span>{p.sessions} sessions</span>
                   <span className="ml-auto">{timeAgo(p.lastSeen)}</span>
                 </div>
+                {p.dataQuality && (
+                  <div className="mt-2">
+                    <div className="h-1 overflow-hidden rounded-full bg-line">
+                      <div
+                        className="h-full rounded-full bg-brand"
+                        style={{ width: `${Math.round(p.dataQuality.progress * 100)}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[10px] text-muted">
+                      {p.dataQuality.sessions}/{p.dataQuality.readyThreshold} sesi · 30 hari
+                      terakhir
+                    </p>
+                  </div>
+                )}
               </Card>
             </Link>
           ))}

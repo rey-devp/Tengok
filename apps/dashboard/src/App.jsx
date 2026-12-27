@@ -15,6 +15,9 @@ const ReportDetail = lazy(() => import('./pages/ReportDetail'))
 const Analyze = lazy(() => import('./pages/Analyze'))
 const Heatmaps = lazy(() => import('./pages/Heatmaps'))
 const HeatmapDetail = lazy(() => import('./pages/HeatmapDetail'))
+const Insights = lazy(() => import('./pages/Insights'))
+const Feedback = lazy(() => import('./pages/Feedback'))
+const SharedInsight = lazy(() => import('./pages/SharedInsight'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Demo = lazy(() => import('./pages/Demo'))
 const NotFound = lazy(() => import('./pages/NotFound'))
@@ -44,14 +47,26 @@ export default function App() {
   }
 
   if (!auth.authed && !auth.authDisabled) {
+    if (window.location.pathname.startsWith('/shared/insights/')) {
+      return (
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/shared/insights/:token" element={<SharedInsight />} />
+          </Routes>
+        </Suspense>
+      )
+    }
     return <Login onSuccess={() => setAuth({ authed: true })} />
   }
 
   return (
     <Suspense fallback={<PageFallback />}>
       <Routes>
+        <Route path="/shared/insights/:token" element={<SharedInsight />} />
         <Route element={<AppLayout />}>
           <Route index element={<Overview />} />
+          <Route path="/insights" element={<Insights />} />
+          <Route path="/feedback" element={<Feedback />} />
           <Route path="/synthetic" element={<SyntheticLayout />}>
             <Route index element={<Navigate to="scenarios" replace />} />
             <Route path="scenarios" element={<Scenarios />} />

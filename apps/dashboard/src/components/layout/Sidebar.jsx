@@ -1,8 +1,10 @@
 import { NavLink } from 'react-router-dom'
 import {
   Activity,
+  Bookmark,
   FlaskConical,
   LayoutDashboard,
+  MessageSquareText,
   MousePointerClick,
   Settings,
 } from 'lucide-react'
@@ -14,6 +16,8 @@ const groups = [
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
       { to: '/heatmaps', label: 'Heatmaps', icon: MousePointerClick },
+      { to: '/insights', label: 'Insights', icon: Bookmark },
+      { to: '/feedback', label: 'Feedback', icon: MessageSquareText },
     ],
   },
   {

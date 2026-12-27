@@ -8,20 +8,23 @@
  *   bun run start            # loop, poll every 15s
  *   SYNTHETIC_ONCE=1 bun run start   # single pass (useful for testing)
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { chromium } from 'playwright'
-import { and, asc, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import {
   events,
   lighthouseJobs,
   lighthouseReports,
+  replaySessions,
+  screenshotJobs,
   screenshots,
   syntheticMonitors,
   syntheticRuns,
+  trackedPages,
 } from '@tengok/db/schema'
 import { runLighthouse } from './lighthouse.js'
 
@@ -51,6 +54,16 @@ const SCREENSHOTS_DIR = path.join(import.meta.dirname, '../../../data/screenshot
 const POLL_MS = Number(process.env.SYNTHETIC_POLL_MS ?? 15_000)
 const ONCE = process.env.SYNTHETIC_ONCE === '1'
 const RETENTION_DAYS = Number(process.env.EVENT_RETENTION_DAYS ?? 30)
+const REPLAY_RETENTION_DAYS = Number(process.env.REPLAY_RETENTION_DAYS ?? 30)
+const REPLAYS_DIR = path.join(import.meta.dirname, '../../../data/replays')
+
+function pathnameOf(url) {
+  try {
+    return new URL(url).pathname || '/'
+  } catch {
+    return '/'
+  }
+}
 
 const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -92,6 +105,32 @@ async function cleanupOldEvents() {
   lastCleanup = Date.now()
   await db.delete(events).where(
     sql`${events.createdAt} < now() - make_interval(days => ${RETENTION_DAYS})`,
+  )
+}
+
+let lastReplayCleanup = 0
+async function cleanupOldReplays() {
+  if (Date.now() - lastReplayCleanup < 3_600_000) return
+  lastReplayCleanup = Date.now()
+  const expired = await db
+    .select({ id: replaySessions.id, sessionId: replaySessions.sessionId })
+    .from(replaySessions)
+    .where(
+      sql`${replaySessions.lastChunkAt} < now() - make_interval(days => ${REPLAY_RETENTION_DAYS})`,
+    )
+  if (!expired.length) return
+  for (const row of expired) {
+    try {
+      rmSync(path.join(REPLAYS_DIR, row.sessionId), { recursive: true, force: true })
+    } catch {
+      /* already gone */
+    }
+  }
+  await db.delete(replaySessions).where(
+    inArray(
+      replaySessions.id,
+      expired.map((r) => r.id),
+    ),
   )
 }
 
@@ -154,6 +193,124 @@ async function processLighthouseJobs() {
   }
 }
 
+function isPrivateHostname(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '')
+  if (host === 'localhost' || host.endsWith('.local') || host === '::1') return true
+  if (host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) return true
+  const parts = host.split('.')
+  if (parts.length === 4 && parts.every((p) => /^\d+$/.test(p))) {
+    const [a, b] = parts.map(Number)
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127)
+    )
+  }
+  return false
+}
+
+function buildCaptureUrl(origin, pagePath) {
+  const base = String(origin || '').replace(/\/+$/, '')
+  const url = new URL(pagePath.startsWith('/') ? pagePath : `/${pagePath}`, base)
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('unsupported protocol')
+  if (url.username || url.password) throw new Error('embedded credentials are not allowed')
+  const allowPrivate = process.env.SCREENSHOT_ALLOW_PRIVATE_ORIGINS === 'true'
+  if (!allowPrivate && isPrivateHostname(url.hostname)) {
+    throw new Error('private origins are blocked (set SCREENSHOT_ALLOW_PRIVATE_ORIGINS=true for local dev)')
+  }
+  return url.toString()
+}
+
+async function captureScreenshot(page, { viewport, pageId = null, monitorId = null, device, source }) {
+  const dimensions = await page.evaluate(() => ({
+    width: Math.max(document.documentElement.scrollWidth, window.innerWidth),
+    height: Math.max(document.documentElement.scrollHeight, window.innerHeight),
+  }))
+  const imageW = dimensions.width || viewport.width
+  const imageH = dimensions.height > 12_000 ? viewport.height : dimensions.height || viewport.height
+  const fileName = `${randomUUID()}.jpg`
+  const screenshotPath = path.join(SCREENSHOTS_DIR, fileName)
+  if (dimensions.height > 12_000) {
+    // Avoid an extremely tall image for very long pages.
+    await page.screenshot({ path: screenshotPath, type: 'jpeg', quality: 75 })
+  } else {
+    await page.screenshot({ path: screenshotPath, type: 'jpeg', quality: 75, fullPage: true })
+  }
+
+  const [shot] = await db
+    .insert(screenshots)
+    .values({
+      pageId,
+      monitorId,
+      storagePath: fileName,
+      viewportW: imageW,
+      viewportH: imageH,
+      device: device === 'mobile' ? 'mobile' : 'desktop',
+      source,
+    })
+    .returning({ id: screenshots.id })
+  return shot
+}
+
+async function processScreenshotJobs(browser) {
+  const [job] = await db
+    .select({
+      id: screenshotJobs.id,
+      pageId: screenshotJobs.pageId,
+      device: screenshotJobs.device,
+      origin: trackedPages.origin,
+      path: trackedPages.path,
+    })
+    .from(screenshotJobs)
+    .leftJoin(trackedPages, eq(screenshotJobs.pageId, trackedPages.id))
+    .where(eq(screenshotJobs.status, 'pending'))
+    .orderBy(asc(screenshotJobs.createdAt))
+    .limit(1)
+  if (!job) return
+
+  await db
+    .update(screenshotJobs)
+    .set({ status: 'running', startedAt: new Date() })
+    .where(eq(screenshotJobs.id, job.id))
+
+  const viewport = VIEWPORTS[job.device] ?? VIEWPORTS.desktop
+  const context = await browser.newContext({ viewport })
+  try {
+    if (!job.origin) throw new Error('tracked page has no recorded origin')
+    const url = buildCaptureUrl(job.origin, job.path || '/')
+    const page = await context.newPage()
+    await page.goto(url, { waitUntil: 'load', timeout: 30_000 })
+    await page.waitForTimeout(700)
+    const shot = await captureScreenshot(page, {
+      viewport,
+      pageId: job.pageId,
+      device: job.device,
+      source: 'page_capture',
+    })
+    await db
+      .update(screenshotJobs)
+      .set({ status: 'done', screenshotId: shot.id, finishedAt: new Date() })
+      .where(eq(screenshotJobs.id, job.id))
+    console.log(`[synthetic] screenshot captured for ${job.path} (${job.device})`)
+  } catch (err) {
+    await db
+      .update(screenshotJobs)
+      .set({
+        status: 'failed',
+        errorMessage: String(err?.message ?? err).slice(0, 500),
+        finishedAt: new Date(),
+      })
+      .where(eq(screenshotJobs.id, job.id))
+    console.log(`[synthetic] screenshot job failed: ${err?.message ?? err}`)
+  } finally {
+    await context.close()
+  }
+}
+
 async function runCheck(browser, monitor) {
   const viewport = VIEWPORTS[monitor.device] ?? VIEWPORTS.desktop
   const context = await browser.newContext({ viewport })
@@ -200,18 +357,24 @@ async function runCheck(browser, monitor) {
     else if (latencyMs > 3000 || (lcpMs ?? 0) > 2500) status = 'degraded'
     else status = 'up'
 
-    const fileName = `${randomUUID()}.png`
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, fileName) })
-    const [shot] = await db
-      .insert(screenshots)
-      .values({
-        monitorId: monitor.id,
-        storagePath: fileName,
-        viewportW: viewport.width,
-        viewportH: viewport.height,
-        source: 'synthetic',
-      })
-      .returning({ id: screenshots.id })
+    const [tracked] = await db
+      .select({ id: trackedPages.id })
+      .from(trackedPages)
+      .where(
+        and(
+          eq(trackedPages.projectId, monitor.projectId),
+          eq(trackedPages.path, pathnameOf(monitor.url)),
+        ),
+      )
+      .limit(1)
+
+    const shot = await captureScreenshot(page, {
+      viewport,
+      pageId: tracked?.id ?? null,
+      monitorId: monitor.id,
+      device: monitor.device,
+      source: 'synthetic',
+    })
     screenshotId = shot.id
   } catch (err) {
     status = 'down'
@@ -251,6 +414,7 @@ process.on('SIGINT', () => {
 
 while (!stopping) {
   await cleanupOldEvents()
+  await cleanupOldReplays()
   const due = await dueMonitors()
   for (const monitor of due) {
     const run = await runCheck(browser, monitor)
@@ -258,6 +422,7 @@ while (!stopping) {
       `[synthetic] ${monitor.name} -> ${run.status} (${run.latencyMs ?? '-'} ms, LCP ${run.lcpMs ?? '-'} ms)`,
     )
   }
+  await processScreenshotJobs(browser)
   await processLighthouseJobs()
   if (ONCE) break
   await new Promise((resolve) => setTimeout(resolve, POLL_MS))

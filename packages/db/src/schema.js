@@ -13,8 +13,10 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
-const eventType = pgEnum('event_type', ['click', 'scroll', 'mousemove'])
-const runStatus = pgEnum('run_status', ['up', 'degraded', 'down'])
+// NOTE: these must stay exported - drizzle-kit only discovers exported
+// schema objects, otherwise it generates DROP TYPE statements for them.
+export const eventType = pgEnum('event_type', ['click', 'scroll', 'mousemove'])
+export const runStatus = pgEnum('run_status', ['up', 'degraded', 'down'])
 
 export const projects = pgTable('projects', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -31,22 +33,28 @@ export const trackedPages = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     path: text('path').notNull(),
+    origin: text('origin'),
     firstSeen: timestamp('first_seen', { withTimezone: true }).defaultNow().notNull(),
     lastSeen: timestamp('last_seen', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [unique('tracked_pages_project_path_uq').on(t.projectId, t.path)],
 )
 
-export const screenshots = pgTable('screenshots', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  pageId: uuid('page_id').references(() => trackedPages.id, { onDelete: 'cascade' }),
-  monitorId: uuid('monitor_id'),
-  storagePath: text('storage_path').notNull(),
-  viewportW: integer('viewport_w').notNull(),
-  viewportH: integer('viewport_h').notNull(),
-  source: text('source').notNull().default('synthetic'),
-  capturedAt: timestamp('captured_at', { withTimezone: true }).defaultNow().notNull(),
-})
+export const screenshots = pgTable(
+  'screenshots',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    pageId: uuid('page_id').references(() => trackedPages.id, { onDelete: 'cascade' }),
+    monitorId: uuid('monitor_id'),
+    storagePath: text('storage_path').notNull(),
+    viewportW: integer('viewport_w').notNull(),
+    viewportH: integer('viewport_h').notNull(),
+    device: text('device').notNull().default('desktop'),
+    source: text('source').notNull().default('synthetic'),
+    capturedAt: timestamp('captured_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('screenshots_page_captured_idx').on(t.pageId, t.source, t.capturedAt)],
+)
 
 export const events = pgTable(
   'events',
@@ -59,9 +67,20 @@ export const events = pgTable(
       .notNull()
       .references(() => trackedPages.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id').notNull(),
+    visitorId: uuid('visitor_id'),
+    visitorType: text('visitor_type').notNull().default('unknown'),
+    referrerHost: text('referrer_host'),
+    utmSource: text('utm_source'),
+    utmMedium: text('utm_medium'),
+    utmCampaign: text('utm_campaign'),
+    browser: text('browser'),
     type: eventType('type').notNull(),
     x: integer('x'),
     y: integer('y'),
+    pageX: integer('page_x'),
+    pageY: integer('page_y'),
+    documentW: integer('document_w'),
+    documentH: integer('document_h'),
     scrollDepth: integer('scroll_depth'),
     viewportW: integer('viewport_w'),
     viewportH: integer('viewport_h'),
@@ -72,6 +91,9 @@ export const events = pgTable(
   (t) => [
     index('events_page_type_created_idx').on(t.pageId, t.type, t.createdAt),
     index('events_session_idx').on(t.sessionId),
+    index('events_page_visitor_created_idx').on(t.pageId, t.visitorType, t.createdAt),
+    index('events_page_utm_created_idx').on(t.pageId, t.utmSource, t.createdAt),
+    index('events_visitor_idx').on(t.visitorId),
   ],
 )
 
@@ -110,6 +132,130 @@ export const syntheticRuns = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [index('runs_monitor_started_idx').on(t.monitorId, t.startedAt)],
+)
+
+export const screenshotJobs = pgTable(
+  'screenshot_jobs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => trackedPages.id, { onDelete: 'cascade' }),
+    device: text('device').notNull().default('desktop'),
+    viewportW: integer('viewport_w'),
+    viewportH: integer('viewport_h'),
+    reason: text('reason').notNull().default('manual'),
+    status: text('status').notNull().default('pending'),
+    screenshotId: uuid('screenshot_id').references(() => screenshots.id, {
+      onDelete: 'set null',
+    }),
+    errorMessage: text('error_message'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('screenshot_jobs_status_created_idx').on(t.status, t.createdAt),
+    index('screenshot_jobs_page_device_created_idx').on(t.pageId, t.device, t.createdAt),
+  ],
+)
+
+export const savedInsights = pgTable('saved_insights', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  pageId: uuid('page_id').references(() => trackedPages.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  filters: jsonb('filters').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+export const insightShares = pgTable('insight_shares', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  insightId: uuid('insight_id')
+    .notNull()
+    .references(() => savedInsights.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  label: text('label'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+export const surveys = pgTable('surveys', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  questions: jsonb('questions').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+export const surveyResponses = pgTable(
+  'survey_responses',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    surveyId: uuid('survey_id')
+      .notNull()
+      .references(() => surveys.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id'),
+    visitorId: uuid('visitor_id'),
+    path: text('path').notNull(),
+    answers: jsonb('answers').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('responses_survey_created_idx').on(t.surveyId, t.createdAt),
+    index('responses_project_created_idx').on(t.projectId, t.createdAt),
+  ],
+)
+
+export const replaySessions = pgTable(
+  'replay_sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id').notNull(),
+    visitorId: uuid('visitor_id'),
+    startPath: text('start_path'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    lastChunkAt: timestamp('last_chunk_at', { withTimezone: true }).notNull(),
+    totalBytes: integer('total_bytes').notNull().default(0),
+    chunkCount: integer('chunk_count').notNull().default(0),
+    truncated: boolean('truncated').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [unique('replay_sessions_project_session_uq').on(t.projectId, t.sessionId)],
+)
+
+export const replayChunks = pgTable(
+  'replay_chunks',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    replaySessionId: uuid('replay_session_id')
+      .notNull()
+      .references(() => replaySessions.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    storagePath: text('storage_path').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    eventCount: integer('event_count').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [unique('replay_chunks_session_seq_uq').on(t.replaySessionId, t.seq)],
 )
 
 export const lighthouseJobs = pgTable('lighthouse_jobs', {
