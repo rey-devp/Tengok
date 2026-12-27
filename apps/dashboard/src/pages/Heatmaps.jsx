@@ -120,8 +120,7 @@ export default function Heatmaps() {
         <Card className="flex flex-col items-center gap-2 p-10 text-center">
           <p className="text-[13px] font-medium">Belum ada halaman ter-track</p>
           <p className="max-w-md text-[12px] text-muted">
-            Pasang snippet dari Settings → Installation pada situs target, atau aktifkan tracking
-            di halaman Demo site lalu berinteraksi di sana.
+            Pasang snippet dari Settings → Installation pada situs target lalu berinteraksi di sana.
           </p>
         </Card>
       )}

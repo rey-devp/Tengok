@@ -1,5 +1,5 @@
 /**
- * Seed the default project used by the dashboard & demo site.
+ * Seed the default project used by the dashboard.
  *
  *   bun run seed
  */
@@ -16,7 +16,7 @@ const API_KEY = 'tk_live_a1b2c3d4e5f6'
 
 const [project] = await db
   .insert(projects)
-  .values({ name: 'Tengok Demo Site', apiKey: API_KEY })
+  .values({ name: 'Tengok', apiKey: API_KEY })
   .onConflictDoNothing({ target: projects.apiKey })
   .returning()
 

@@ -43,7 +43,10 @@ function buildHeatmapParams({
 
 export const api = {
   me: () => fetch(BASE + '/auth/me').then((r) => r.json()),
-  login: (password) => request('/auth/login', { method: 'POST', body: { password } }),
+  register: ({ name, email, password }) =>
+    request('/auth/register', { method: 'POST', body: { name, email, password } }),
+  login: ({ email, password }) =>
+    request('/auth/login', { method: 'POST', body: { email, password } }),
   logout: () => request('/auth/logout', { method: 'POST' }),
 
   overview: () => request('/v1/overview'),
@@ -51,6 +54,14 @@ export const api = {
   pageEvents: (id, filters) => request(`/v1/pages/${id}/events?${buildHeatmapParams(filters)}`),
   pageSessions: (id, filters) =>
     request(`/v1/pages/${id}/sessions?${buildHeatmapParams(filters)}`),
+  menuUsage: ({ from, to, device } = {}) => {
+    const params = new URLSearchParams()
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    if (device && device !== 'all') params.set('device', device)
+    const query = params.toString()
+    return request(`/v1/reports/menu-usage${query ? `?${query}` : ''}`)
+  },
   sessionEvents: (sessionId) => request(`/v1/sessions/${sessionId}/events`),
   sessionReplay: (sessionId) => request(`/v1/sessions/${sessionId}/replay`),
   requestScreenshot: (id, device, reason) =>
@@ -92,9 +103,7 @@ export const api = {
   report: (id) => request(`/v1/synthetic/reports/${id}`),
 
   insights: () => request('/v1/insights'),
-  insight: (id) => request(`/v1/insights/${id}`),
   createInsight: (body) => request('/v1/insights', { method: 'POST', body }),
-  updateInsight: (id, body) => request(`/v1/insights/${id}`, { method: 'PATCH', body }),
   deleteInsight: (id) => request(`/v1/insights/${id}`, { method: 'DELETE' }),
   createInsightShare: (id, body) =>
     request(`/v1/insights/${id}/shares`, { method: 'POST', body }),

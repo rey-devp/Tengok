@@ -16,5 +16,3 @@ services:
       # Isi manual di dashboard Render (jangan commit secret):
       - key: DATABASE_URL
         sync: false
-      - key: ADMIN_PASSWORD
-        sync: false

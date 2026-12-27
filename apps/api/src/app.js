@@ -4,7 +4,7 @@ import { eq, sql } from 'drizzle-orm'
 import path from 'node:path'
 import { db } from '@tengok/db'
 import { screenshots } from '@tengok/db/schema'
-import { guard, login, logout, me } from './auth.js'
+import { guard, login, logout, me, register } from './auth.js'
 import { collectHandler } from './routes/collect.js'
 import {
   createScreenshotJob,
@@ -56,6 +56,7 @@ import {
   updateSurvey,
 } from './routes/feedback.js'
 import { getSessionReplay, ingestReplayChunk } from './routes/replay.js'
+import { menuUsageReport } from './routes/menuReport.js'
 
 const SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok.js')
 const FEEDBACK_SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/tengok-feedback.js')
@@ -63,13 +64,14 @@ const REPLAY_SDK_PATH = path.join(import.meta.dir, '../../../packages/sdk/src/te
 const SCREENSHOTS_DIR = path.join(import.meta.dir, '../../../data/screenshots')
 const DIST_DIR = path.resolve(import.meta.dir, '../../dashboard/dist')
 
-// Dashboard API - requires a session when ADMIN_PASSWORD is configured.
+// Dashboard API - requires a valid user session cookie.
 const dashboardApi = new Elysia({ prefix: '/api/v1' })
   .onBeforeHandle(guard)
   .get('/overview', overview)
   .get('/pages', listPages)
   .get('/pages/:id/events', pageEvents)
   .get('/pages/:id/sessions', pageSessions)
+  .get('/reports/menu-usage', menuUsageReport)
   .get('/sessions/:sessionId/events', sessionEvents)
   .get('/sessions/:sessionId/replay', getSessionReplay)
   .post('/pages/:id/screenshot-jobs', createScreenshotJob)
@@ -171,6 +173,7 @@ export const app = new Elysia()
       timestamp: new Date().toISOString(),
     }
   })
+  .post('/api/auth/register', register)
   .post('/api/auth/login', login)
   .get('/api/auth/me', me)
   .post('/api/auth/logout', logout)

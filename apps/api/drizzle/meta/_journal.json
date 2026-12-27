@@ -64,6 +64,20 @@
       "when": 1798376133444,
       "tag": "0008_premium_gressill",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798381332251,
+      "tag": "0009_magenta_vermin",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798382321968,
+      "tag": "0010_woozy_sabra",
+      "breakpoints": true
     }
   ]
 }

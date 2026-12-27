@@ -86,6 +86,7 @@ export const events = pgTable(
     viewportH: integer('viewport_h'),
     device: text('device').notNull().default('desktop'),
     selector: text('selector'),
+    menuKey: text('menu_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
@@ -94,6 +95,7 @@ export const events = pgTable(
     index('events_page_visitor_created_idx').on(t.pageId, t.visitorType, t.createdAt),
     index('events_page_utm_created_idx').on(t.pageId, t.utmSource, t.createdAt),
     index('events_visitor_idx').on(t.visitorId),
+    index('events_project_menu_created_idx').on(t.projectId, t.menuKey, t.createdAt),
   ],
 )
 
@@ -293,4 +295,27 @@ export const lighthouseReports = pgTable(
     index('reports_url_idx').on(t.url),
     index('reports_created_idx').on(t.createdAt),
   ],
+)
+
+export const users = pgTable('users', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role').notNull().default('member'), // 'admin' | 'member'
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tokenHash: text('token_hash').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
 )

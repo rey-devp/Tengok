@@ -53,26 +53,32 @@ Response `200`:
 
 Kode error: `401` key tidak ada/salah, `422` payload invalid, `429` rate limit (60 req/menit per key), `503` database belum dikonfigurasi.
 
+### `POST /api/auth/register`
+
+Body `{ "name": "...", "email": "...", "password": "..." }` (password min. 8 karakter). User pertama otomatis menjadi `admin`.
+
+- `200` + `Set-Cookie: tengok_session=<token>; HttpOnly`
+- `409` email sudah terdaftar
+- `422` payload tidak valid
+
 ### `POST /api/auth/login`
 
-Body `{ "password": "..." }`. Jika `ADMIN_PASSWORD` diset:
+Body `{ "email": "...", "password": "..." }`:
 
-- `200` + `Set-Cookie: tengok_admin=<token>; HttpOnly`
-- `401` password salah
-
-Jika auth tidak dikonfigurasi: `200 { "authed": true, "authDisabled": true }`.
+- `200` + `Set-Cookie: tengok_session=<token>; HttpOnly`
+- `401` email atau password salah
 
 ### `GET /api/auth/me`
 
 ```json
-{ "authed": true, "authDisabled": false }
+{ "authed": true, "user": { "id": "...", "name": "...", "email": "...", "role": "admin" }, "hasUsers": true, "dbConfigured": true }
 ```
 
 ### `POST /api/auth/logout`
 
-Menghapus session dan cookie.
+Menghapus session dari database dan membersihkan cookie.
 
-## Dilindungi (butuh cookie jika `ADMIN_PASSWORD` diset)
+## Dilindungi (butuh session cookie `tengok_session`)
 
 ### `GET /api/v1/overview`
 

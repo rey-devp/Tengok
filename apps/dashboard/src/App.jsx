@@ -15,11 +15,11 @@ const ReportDetail = lazy(() => import('./pages/ReportDetail'))
 const Analyze = lazy(() => import('./pages/Analyze'))
 const Heatmaps = lazy(() => import('./pages/Heatmaps'))
 const HeatmapDetail = lazy(() => import('./pages/HeatmapDetail'))
+const MenuUsage = lazy(() => import('./pages/MenuUsage'))
 const Insights = lazy(() => import('./pages/Insights'))
 const Feedback = lazy(() => import('./pages/Feedback'))
 const SharedInsight = lazy(() => import('./pages/SharedInsight'))
 const Settings = lazy(() => import('./pages/Settings'))
-const Demo = lazy(() => import('./pages/Demo'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 function PageFallback() {
@@ -37,7 +37,7 @@ export default function App() {
     api
       .me()
       .then(setAuth)
-      .catch(() => setAuth({ authed: true, authDisabled: true, offline: true }))
+      .catch(() => setAuth({ authed: false, offline: true }))
   }, [])
 
   if (!auth) {
@@ -46,7 +46,7 @@ export default function App() {
     )
   }
 
-  if (!auth.authed && !auth.authDisabled) {
+  if (!auth.authed) {
     if (window.location.pathname.startsWith('/shared/insights/')) {
       return (
         <Suspense fallback={<PageFallback />}>
@@ -56,7 +56,12 @@ export default function App() {
         </Suspense>
       )
     }
-    return <Login onSuccess={() => setAuth({ authed: true })} />
+    return (
+      <Login
+        hasUsers={auth.hasUsers ?? true}
+        onSuccess={(user) => setAuth({ authed: true, user, hasUsers: true })}
+      />
+    )
   }
 
   return (
@@ -79,8 +84,8 @@ export default function App() {
           </Route>
           <Route path="/heatmaps" element={<Heatmaps />} />
           <Route path="/heatmaps/:pageId" element={<HeatmapDetail />} />
+          <Route path="/menu-usage" element={<MenuUsage />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="/demo" element={<Demo />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

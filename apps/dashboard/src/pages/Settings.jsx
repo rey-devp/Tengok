@@ -146,34 +146,63 @@ function ApiKeyRow({ apiKey, onKeyChange }) {
 function InstallationTab({ apiKey }) {
   const snippet = `<script async src="http://localhost:3001/tengok.js"
         data-key="${apiKey}"></script>`
+  const sdkSnippet = `// Local / GitHub install (belum dipublish ke npm)
+// bun add github:<owner>/tengok
+import { initTengok } from '@tengok/sdk'
+
+initTengok({
+  key: '${apiKey}',
+  endpoint: 'http://localhost:3001/api/v1/collect',
+})`
+  const menuSnippet = `<a href="/reports" data-tengok-menu="sidebar-reports">Reports</a>`
+
   return (
-    <Card className="max-w-2xl p-5">
-      <h2 className="text-[14px] font-semibold">Installation</h2>
-      <p className="mt-0.5 text-[12px] text-muted">
-        Tempel snippet ini sebelum <code className="font-mono">&lt;/head&gt;</code> pada situs yang
-        ingin dipantau.
-      </p>
-      <div className="mt-4">
-        <CodeBlock code={snippet} />
-      </div>
-      <ol className="mt-4 space-y-2 text-[12px] text-muted">
-        <li>
-          <span className="font-medium text-ink">1.</span> Copy snippet di atas.
-        </li>
-        <li>
-          <span className="font-medium text-ink">2.</span> Tempel di halaman target (atau lewat tag
-          manager).
-        </li>
-        <li>
-          <span className="font-medium text-ink">3.</span> Buka halaman, lakukan klik/scroll, lalu
-          cek menu Heatmaps.
-        </li>
-      </ol>
-      <div className="mt-4 rounded-md border border-line bg-base/50 px-3 py-2.5 text-[11px] text-muted">
-        Coba halaman <span className="font-medium text-ink">Demo site</span> di sidebar untuk
-        melihat event masuk secara lokal.
-      </div>
-    </Card>
+    <div className="max-w-2xl space-y-4">
+      <Card className="p-5">
+        <h2 className="text-[14px] font-semibold">1. Script tag (direkomendasikan)</h2>
+        <p className="mt-0.5 text-[12px] text-muted">
+          Tempel snippet ini sebelum <code className="font-mono">&lt;/head&gt;</code> pada situs
+          yang ingin dipantau.
+        </p>
+        <div className="mt-4">
+          <CodeBlock code={snippet} />
+        </div>
+        <ol className="mt-4 space-y-2 text-[12px] text-muted">
+          <li>
+            <span className="font-medium text-ink">1.</span> Copy snippet di atas.
+          </li>
+          <li>
+            <span className="font-medium text-ink">2.</span> Tempel di halaman target (atau lewat
+            tag manager).
+          </li>
+          <li>
+            <span className="font-medium text-ink">3.</span> Buka halaman, lakukan klik/scroll,
+            lalu cek menu Heatmaps.
+          </li>
+        </ol>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="text-[14px] font-semibold">2. Package lokal / GitHub (@tengok/sdk)</h2>
+        <p className="mt-0.5 text-[12px] text-muted">
+          Untuk aplikasi SPA (React, Vue, Vite, Next.js) yang di-bundle.
+        </p>
+        <div className="mt-4">
+          <CodeBlock code={sdkSnippet} />
+        </div>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="text-[14px] font-semibold">3. Tag menu untuk Menu Usage Report</h2>
+        <p className="mt-0.5 text-[12px] text-muted">
+          Tambahkan atribut <code className="font-mono">data-tengok-menu</code> pada link atau
+          tombol navigasi agar tampil di laporan Menu Usage.
+        </p>
+        <div className="mt-4">
+          <CodeBlock code={menuSnippet} />
+        </div>
+      </Card>
+    </div>
   )
 }
 
@@ -230,6 +259,27 @@ function DataTab() {
 
 function ProfileTab() {
   const [signingOut, setSigningOut] = useState(false)
+  const [user, setUser] = useState(null)
+
+  useEffect(() => {
+    let alive = true
+    api
+      .me()
+      .then((data) => {
+        if (alive && data?.user) setUser(data.user)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const initials = (user?.name ?? 'TK')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('')
 
   async function signOut() {
     setSigningOut(true)
@@ -245,15 +295,17 @@ function ProfileTab() {
       <h2 className="text-[14px] font-semibold">Profile</h2>
       <div className="mt-4 flex items-center gap-3">
         <div className="grid size-11 place-items-center rounded-full bg-gradient-to-br from-brand to-pink text-[13px] font-bold text-white">
-          AR
+          {initials || 'TK'}
         </div>
         <div>
-          <p className="text-[13px] font-medium">Admin</p>
-          <p className="text-[11px] text-muted">Single-admin instance</p>
+          <p className="text-[13px] font-medium">{user?.name ?? 'Memuat...'}</p>
+          <p className="text-[11px] text-muted">{user?.email ?? '—'}</p>
         </div>
-        <Badge className="ml-auto" tone="brand">
-          admin
-        </Badge>
+        {user?.role && (
+          <Badge className="ml-auto" tone={user.role === 'admin' ? 'brand' : 'default'}>
+            {user.role}
+          </Badge>
+        )}
       </div>
       <div className="mt-5">
         <Button variant="outline" size="sm" onClick={signOut} disabled={signingOut}>

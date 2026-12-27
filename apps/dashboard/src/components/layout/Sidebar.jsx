@@ -1,8 +1,8 @@
 import { NavLink } from 'react-router-dom'
 import {
   Activity,
+  BarChart3,
   Bookmark,
-  FlaskConical,
   LayoutDashboard,
   MessageSquareText,
   MousePointerClick,
@@ -16,6 +16,7 @@ const groups = [
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
       { to: '/heatmaps', label: 'Heatmaps', icon: MousePointerClick },
+      { to: '/menu-usage', label: 'Menu Usage', icon: BarChart3 },
       { to: '/insights', label: 'Insights', icon: Bookmark },
       { to: '/feedback', label: 'Feedback', icon: MessageSquareText },
     ],
@@ -67,18 +68,7 @@ export default function Sidebar() {
       </nav>
 
       <div className="border-t border-line p-3">
-        <div className="mb-3 rounded-lg border border-line bg-surface/60 p-3">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-muted">Events</span>
-            <span className="font-mono">1.240 / 100k</span>
-          </div>
-          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line">
-            <div className="h-full w-[18%] rounded-full bg-brand" />
-          </div>
-          <p className="mt-1.5 text-[10px] text-muted/70">Resets Jan 1</p>
-        </div>
         <NavItem to="/settings" label="Settings" icon={Settings} />
-        <NavItem to="/demo" label="Demo site" icon={FlaskConical} />
       </div>
     </aside>
   )

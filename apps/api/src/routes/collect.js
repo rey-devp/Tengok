@@ -24,6 +24,7 @@ const eventSchema = z.object({
   documentH: z.number().int().positive().max(200000).nullish(),
   scrollDepth: z.number().int().min(0).max(100).nullish(),
   selector: z.string().max(500).nullish(),
+  menuKey: z.string().max(80).nullish(),
   ts: z.number().int().positive().optional(),
 })
 
@@ -208,6 +209,7 @@ export async function collectHandler({ request, query, body, set }) {
     viewportH: e.viewportH,
     device: e.device,
     selector: e.selector ?? null,
+    menuKey: cleanText(e.menuKey, 80),
     createdAt: safeDate(e.ts),
   }))
 
