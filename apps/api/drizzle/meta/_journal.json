@@ -78,6 +78,34 @@
       "when": 1798382321968,
       "tag": "0010_woozy_sabra",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798527302564,
+      "tag": "0011_steady_madame_masque",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798529948952,
+      "tag": "0012_workable_terror",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798530639291,
+      "tag": "0013_common_changeling",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798554088579,
+      "tag": "0014_nice_shocker",
+      "breakpoints": true
     }
   ]
 }

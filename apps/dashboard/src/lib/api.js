@@ -25,11 +25,13 @@ function buildHeatmapParams({
   utmSource,
   utmCampaign,
   browser,
+  platform,
 } = {}) {
   const params = new URLSearchParams()
   if (selector) params.set('selector', selector)
   if (type) params.set('type', type)
   if (device && device !== 'all') params.set('device', device)
+  if (platform && platform !== 'all') params.set('platform', platform)
   if (from) params.set('from', from)
   if (to) params.set('to', to)
   if (limit) params.set('limit', limit)
@@ -67,9 +69,18 @@ export const api = {
   requestScreenshot: (id, device, reason) =>
     request(`/v1/pages/${id}/screenshot-jobs`, { method: 'POST', body: { device, reason } }),
   screenshotJobs: (id) => request(`/v1/pages/${id}/screenshot-jobs`),
-  pageScreenshot: (id, { device, asOf } = {}) => {
+  heatmapAggregate: (id, { mode, layoutClass, from, to } = {}) => {
+    const params = new URLSearchParams()
+    if (mode) params.set('mode', mode)
+    if (layoutClass && layoutClass !== 'all') params.set('layoutClass', layoutClass)
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    return request(`/v1/pages/${id}/heatmap-aggregate?${params}`)
+  },
+  pageScreenshot: (id, { device, layoutClass, asOf } = {}) => {
     const params = new URLSearchParams()
     if (device && device !== 'all') params.set('device', device)
+    if (layoutClass && layoutClass !== 'all') params.set('layoutClass', layoutClass)
     if (asOf) params.set('asOf', asOf)
     const query = params.toString()
     return `${BASE}/v1/pages/${id}/screenshot${query ? `?${query}` : ''}`
@@ -122,6 +133,8 @@ export const api = {
 
   project: () => request('/v1/project'),
   updateProject: (body) => request('/v1/project', { method: 'PATCH', body }),
+  updateScreenshotRetention: (days) =>
+    request('/v1/project/screenshot-retention', { method: 'PATCH', body: { days } }),
   rotateKey: () => request('/v1/project/rotate-key', { method: 'POST' }),
   deleteEvents: () => request('/v1/events', { method: 'DELETE' }),
 }

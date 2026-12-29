@@ -206,9 +206,24 @@ initTengok({
   )
 }
 
-function DataTab() {
+function DataTab({ project, onProjectChange }) {
   const [deleting, setDeleting] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [retentionDays, setRetentionDays] = useState(project?.screenshotRetentionDays ?? 30)
+  const [savingRetention, setSavingRetention] = useState(false)
+  const [retentionSaved, setRetentionSaved] = useState(false)
+
+  async function saveRetention() {
+    setSavingRetention(true)
+    try {
+      const data = await api.updateScreenshotRetention(Number(retentionDays))
+      onProjectChange?.(data.project)
+      setRetentionSaved(true)
+      setTimeout(() => setRetentionSaved(false), 1800)
+    } finally {
+      setSavingRetention(false)
+    }
+  }
 
   async function removeAll() {
     if (!window.confirm('Hapus SEMUA event yang terkumpul? Tindakan ini tidak bisa dibatalkan.'))
@@ -232,6 +247,33 @@ function DataTab() {
         <div className="mt-3 flex items-center gap-2 text-[12px]">
           <span className="text-muted">Retention</span>
           <Badge>30 days</Badge>
+        </div>
+        <div className="mt-5 border-t border-line pt-4">
+          <h3 className="text-[12px] font-semibold">Screenshot retention</h3>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+            Screenshot yang melewati batas umur akan dihapus otomatis oleh worker (file dan
+            metadata), kecuali screenshot terbaru untuk halaman/device tersebut yang masih
+            dipakai sebagai latar heatmap.
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <select
+              value={retentionDays}
+              onChange={(e) => setRetentionDays(Number(e.target.value))}
+              className="rounded-md border border-line bg-base px-2 py-1.5 text-[12px] focus:border-brand focus:outline-none"
+              aria-label="Screenshot retention"
+            >
+              <option value={7}>7 hari</option>
+              <option value={30}>30 hari</option>
+            </select>
+            <Button size="sm" onClick={saveRetention} disabled={savingRetention}>
+              {savingRetention ? 'Saving…' : 'Save'}
+            </Button>
+            {retentionSaved && (
+              <span className="flex items-center gap-1 text-[11px] text-lime">
+                <Check size={12} /> Saved
+              </span>
+            )}
+          </div>
         </div>
       </Card>
       <Card className="border-danger/30 p-5">
@@ -375,7 +417,7 @@ export default function Settings() {
         <>
           {tab === 'Project' && <ProjectTab project={project} onProjectChange={setProject} />}
           {tab === 'Installation' && <InstallationTab apiKey={project.apiKey} />}
-          {tab === 'Data' && <DataTab />}
+          {tab === 'Data' && <DataTab project={project} onProjectChange={setProject} />}
           {tab === 'Profile' && <ProfileTab />}
         </>
       )}

@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { getDataQuality, pickScreenshot } from './pages.js'
+import { getDataQuality, layoutClassOf, pickScreenshot } from './pages.js'
 
 const shots = [
   {
     id: 'desktop-old',
     viewportW: 1280,
     viewportH: 800,
+    documentW: 1280,
+    documentH: 3200,
+    captureComplete: true,
     device: 'desktop',
     capturedAt: '2026-12-23T01:00:00Z',
   },
@@ -13,6 +16,9 @@ const shots = [
     id: 'desktop-new',
     viewportW: 1440,
     viewportH: 900,
+    documentW: 1440,
+    documentH: 3200,
+    captureComplete: true,
     device: 'desktop',
     capturedAt: '2026-12-23T02:00:00Z',
   },
@@ -20,6 +26,9 @@ const shots = [
     id: 'mobile',
     viewportW: 390,
     viewportH: 844,
+    documentW: 390,
+    documentH: 3200,
+    captureComplete: true,
     device: 'mobile',
     capturedAt: '2026-12-23T03:00:00Z',
   },
@@ -49,6 +58,18 @@ describe('getDataQuality', () => {
   })
 })
 
+describe('layoutClassOf', () => {
+  test('classifies CSS viewport widths', () => {
+    expect(layoutClassOf(390)).toBe('mobile')
+    expect(layoutClassOf(768)).toBe('tablet')
+    expect(layoutClassOf(1024)).toBe('desktop-small')
+    expect(layoutClassOf(1280)).toBe('desktop')
+    expect(layoutClassOf(1495)).toBe('desktop')
+    expect(layoutClassOf(1920)).toBe('desktop-large')
+    expect(layoutClassOf(undefined)).toBeNull()
+  })
+})
+
 describe('pickScreenshot', () => {
   test('returns null without candidates', () => {
     expect(pickScreenshot([])).toBeNull()
@@ -69,6 +90,31 @@ describe('pickScreenshot', () => {
     )
     expect(pickScreenshot(shots, { device: 'desktop', asOf: '2026-12-23T00:00:00Z' })?.id).toBe(
       'desktop-new',
+    )
+  })
+
+  test('prefers linked page screenshots and complete captures within a layout', () => {
+    const candidates = [
+      {
+        id: 'legacy',
+        viewportW: 1280,
+        viewportH: 3177,
+        device: 'desktop',
+        capturedAt: '2026-12-23T09:00:00Z',
+      },
+      {
+        id: 'complete-desktop',
+        viewportW: 1280,
+        viewportH: 800,
+        documentW: 1280,
+        documentH: 3200,
+        captureComplete: true,
+        device: 'desktop',
+        capturedAt: '2026-12-23T01:00:00Z',
+      },
+    ]
+    expect(pickScreenshot(candidates, { device: 'desktop', layoutClass: 'desktop' })?.id).toBe(
+      'complete-desktop',
     )
   })
 

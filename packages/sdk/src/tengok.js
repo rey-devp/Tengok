@@ -60,6 +60,16 @@
     return parts.join(' > ')
   }
 
+  function elementKeyFor(el) {
+    if (!el || typeof el.closest !== 'function') return null
+    var target = el.closest('[data-tengok-key]')
+    if (!target) return null
+    var raw = target.getAttribute('data-tengok-key')
+    if (typeof raw !== 'string') return null
+    var cleaned = raw.trim().slice(0, 120)
+    return cleaned || null
+  }
+
   function menuKeyFor(el) {
     if (!el || typeof el.closest !== 'function') return null
     var target = el.closest('[data-tengok-menu]')
@@ -70,19 +80,56 @@
     return cleaned || null
   }
 
+  function normalizeOptions(options) {
+    var opts = options || {}
+    var key = typeof opts.key === 'string' ? opts.key.trim() : ''
+    if (!key) return null
+
+    var endpoint =
+      typeof opts.endpoint === 'string' && opts.endpoint.trim() ? opts.endpoint.trim() : null
+    if (!endpoint) {
+      // Default: same origin as the script tag that loaded us, else page origin.
+      var script = document.currentScript
+      try {
+        endpoint = script
+          ? new URL(script.src).origin + '/api/v1/collect'
+          : location.origin + '/api/v1/collect'
+      } catch {
+        return null
+      }
+    }
+
+    var platform =
+      typeof opts.platform === 'string' && opts.platform.trim()
+        ? opts.platform.trim().toLowerCase().slice(0, 32)
+        : 'web'
+
+    return {
+      ...opts,
+      key: key,
+      endpoint: endpoint,
+      platform: platform,
+      appVersion: typeof opts.appVersion === 'string' ? opts.appVersion.slice(0, 64) : null,
+      batchInterval:
+        Number.isFinite(opts.batchInterval) && opts.batchInterval > 0 ? opts.batchInterval : 5000,
+      maxBatch: Number.isFinite(opts.maxBatch) && opts.maxBatch > 0 ? Math.floor(opts.maxBatch) : 200,
+      moveThrottle:
+        Number.isFinite(opts.moveThrottle) && opts.moveThrottle >= 0 ? opts.moveThrottle : 250,
+      scrollStep:
+        Number.isFinite(opts.scrollStep) && opts.scrollStep > 0 ? opts.scrollStep : 4,
+    }
+  }
+
   function initTengok(options) {
     if (window.__tengok) return
-    var opts = options || {}
+    var normalized = normalizeOptions(options)
+    if (!normalized) {
+      console.warn('[tengok] missing or invalid key/endpoint')
+      return
+    }
+    var opts = normalized
     var apiKey = opts.key
-    if (!apiKey) {
-      console.warn('[tengok] missing key')
-      return
-    }
     var endpoint = opts.endpoint
-    if (!endpoint) {
-      console.warn('[tengok] missing endpoint')
-      return
-    }
 
     window.__tengok = true
 
@@ -113,6 +160,12 @@
     var utm = new URLSearchParams(location.search)
     var sessionMeta = {
       origin: location.origin,
+      platform: opts.platform,
+      appVersion: opts.appVersion,
+      screenName: location.pathname,
+      screenW: screen.width,
+      screenH: screen.height,
+      locale: navigator.language || null,
       visitorId: visitorId,
       referrerHost: referrerHost,
       utmSource: utm.get('utm_source'),
@@ -128,6 +181,7 @@
       if (location.pathname !== currentPath) {
         currentPath = location.pathname
         maxScroll = 0
+        sessionMeta.screenName = location.pathname
       }
     }
 
@@ -197,6 +251,7 @@
           pageX: Math.round(scrollX + e.clientX),
           pageY: Math.round(scrollY + e.clientY),
           selector: selectorFor(e.target),
+          elementKey: elementKeyFor(e.target),
           menuKey: menuKeyFor(e.target),
         })
       },
@@ -249,16 +304,38 @@
   }
 
   window.TengokInit = initTengok
+  // WebView bridge: native hosts (Capacitor, React Native WebView, Android/
+  // iOS WebView) can inject messages or call window.TengokInit directly.
+  window.TengokBridge = {
+    init: function (options) {
+      initTengok(options || {})
+    },
+    identify: function (info) {
+      // Reserved for future native metadata; accepted for forward compatibility.
+      void info
+    },
+  }
+  addEventListener('message', function (event) {
+    var data = event.data
+    if (!data || typeof data !== 'object') return
+    if (data.type === 'tengok:init') initTengok(data.options || data)
+    if (data.type === 'tengok:screen') {
+      // Dispatch a synthetic navigation so SPA listeners/scroll reset react.
+      dispatchEvent(new PopStateEvent('popstate'))
+    }
+  })
 
   // Auto-init when loaded via <script src=".../tengok.js" data-key="...">
   var script = document.currentScript
   if (script) {
     var apiKey = script.getAttribute('data-key')
     if (apiKey) {
-      var endpoint =
-        script.getAttribute('data-endpoint') ||
-        new URL(script.src).origin + '/api/v1/collect'
-      initTengok({ key: apiKey, endpoint: endpoint })
+      initTengok({
+        key: apiKey,
+        endpoint: script.getAttribute('data-endpoint') || undefined,
+        platform: script.getAttribute('data-platform') || undefined,
+        appVersion: script.getAttribute('data-app-version') || undefined,
+      })
     }
   }
 })()

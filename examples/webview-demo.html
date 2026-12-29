@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tengok WebView Demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; background: #f6f3ee; color: #1f2430; }
+    button { padding: 12px 18px; border-radius: 10px; border: 0; background: #7553ff; color: #fff; font-weight: 600; }
+    .card { background: #fff; border: 1px solid #e5e5ea; border-radius: 12px; padding: 18px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Tengok WebView Demo</h1>
+  <p>Contoh halaman hybrid. SDK dikirim dengan platform <code>webview</code>.</p>
+  <div class="card">
+    <button id="cta" data-tengok-menu="webview-cta" data-tengok-key="primary-cta">Mulai</button>
+    <p>Klik tombol ini, scroll halaman, lalu periksa Heatmaps dengan filter Platform = WebView.</p>
+    <div style="height:900px"></div>
+    <p>Bagian bawah halaman WebView.</p>
+  </div>
+
+  <!-- Ganti placeholder dengan API key dan endpoint Tengok Anda. -->
+  <script>
+    const demoParams = new URLSearchParams(location.search)
+    window.TENGOK_CONFIG = {
+      key: demoParams.get('key') || 'REPLACE_WITH_API_KEY',
+      endpoint: demoParams.get('endpoint') || 'http://localhost:3001/api/v1/collect',
+      platform: 'webview',
+      appVersion: '1.0.0-demo',
+    }
+  </script>
+  <script async src="http://localhost:3001/tengok.js"></script>
+  <script>
+    // Script-tag auto-init membaca data-key; untuk WebView kita init eksplisit:
+    window.addEventListener('load', function () {
+      if (window.TengokInit) window.TengokInit(window.TENGOK_CONFIG)
+    })
+  </script>
+</body>
+</html>

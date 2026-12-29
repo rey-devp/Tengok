@@ -10,6 +10,7 @@
     "dev:api": "bun run --filter tengok-api dev",
     "dev:synthetic": "bun run --filter tengok-synthetic start",
     "test": "bun test",
-    "build": "bun run --filter tengok-dashboard build"
+    "build": "bun run --filter tengok-dashboard build",
+    "start:all": "bun scripts/start-all.mjs"
   }
 }

@@ -40,6 +40,9 @@ Event valid:
 | `sessionId` | uuid | ya |
 | `viewportW` / `viewportH` | int > 0 | ya |
 | `device` | `desktop` \| `tablet` \| `mobile` | tidak (default desktop) |
+| `platform` | string, mis. `web`/`webview`/`ios`/`android` | tidak (default `web`) |
+| `appVersion`, `screenName`, `locale`, `elementKey` | string | tidak |
+| `screenW`, `screenH` | int > 0 | tidak |
 | `x` / `y` | int | tidak |
 | `scrollDepth` | int 0-100 | tidak |
 | `selector` | string | tidak |
@@ -113,7 +116,7 @@ Mengembalikan screenshot halaman asli untuk viewer heatmap. Screenshot dicocokka
 
 ### `GET /api/v1/pages/:id/events`
 
-Query: `type` (`click`|`scroll`|`mousemove`, default click), `device` (`desktop`|`tablet`|`mobile`), `from`, `to` (ISO date), `limit` (default 2000, max 5000), serta segmentasi opsional `visitorType` (`new`|`returning`|`unknown`), `referrerHost`, `utmSource`, `utmCampaign`, dan `browser` (`chrome`|`edge`|`firefox`|`safari`|`opera`|`other`). Response menyertakan `segments` (nilai referrer/UTM/browser yang tersedia pada populasi device/periode aktif) dan field segmentasi pada tiap event.
+Query: `type` (`click`|`scroll`|`mousemove`, default click), `device` (`desktop`|`tablet`|`mobile`), `layoutClass` (`mobile`|`tablet`|`desktop-small`|`desktop`|`desktop-large`), `from`, `to` (ISO date), `limit` (default 2000, max 5000), serta segmentasi opsional `visitorType` (`new`|`returning`|`unknown`), `referrerHost`, `utmSource`, `utmCampaign`, dan `browser` (`chrome`|`edge`|`firefox`|`safari`|`opera`|`other`). Response menyertakan `segments` (nilai referrer/UTM/browser yang tersedia pada populasi device/periode aktif), `layouts` + `dominantLayout`, dan field segmentasi pada tiap event.
 
 ```json
 {

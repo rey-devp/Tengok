@@ -131,7 +131,11 @@ export default function SharedInsight() {
                 />
               )}
               {shotState === 'ready' && (
-                <HeatmapCanvas points={points} opacity={filters.opacity ?? 0.85} />
+                <HeatmapCanvas
+                  points={points}
+                  mode={filters.mode ?? 'click'}
+                  opacity={filters.opacity ?? 0.85}
+                />
               )}
               {shotState === 'loading' && (
                 <div className="absolute inset-0 grid place-items-center bg-base/40">

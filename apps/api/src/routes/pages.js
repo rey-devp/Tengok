@@ -2,12 +2,16 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-o
 import { db } from '@tengok/db'
 import {
   events,
+  heatmapCells,
   replaySessions,
   screenshotJobs,
   screenshots,
   syntheticMonitors,
   trackedPages,
 } from '@tengok/db/schema'
+import { LAYOUT_CLASSES, layoutClassOf, layoutRange } from '@tengok/db/layout'
+
+export { layoutClassOf }
 
 const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const eventTypes = ['click', 'scroll', 'mousemove']
@@ -15,14 +19,28 @@ const devices = ['desktop', 'tablet', 'mobile']
 const visitorTypes = ['new', 'returning', 'unknown']
 const browsers = ['chrome', 'edge', 'firefox', 'safari', 'opera', 'other']
 
+function layoutFilter(query) {
+  if (!LAYOUT_CLASSES.includes(query.layoutClass)) return { filters: [], meta: null }
+  const [range] = layoutRange(query.layoutClass)
+  const filters = []
+  if (range.min != null) filters.push(gte(events.viewportW, range.min))
+  if (range.max != null) filters.push(lte(events.viewportW, range.max))
+  return { filters, meta: query.layoutClass }
+}
+
 function segmentFilters(query) {
   const filters = []
   const meta = {
+    platform: null,
     visitorType: null,
     referrerHost: null,
     utmSource: null,
     utmCampaign: null,
     browser: null,
+  }
+  if (typeof query.platform === 'string' && query.platform) {
+    meta.platform = query.platform.toLowerCase()
+    filters.push(eq(events.platform, meta.platform))
   }
   if (visitorTypes.includes(query.visitorType)) {
     meta.visitorType = query.visitorType
@@ -67,20 +85,43 @@ function deviceOfScreenshot(shot) {
   return 'desktop'
 }
 
+
+
 /**
  * Pick the best screenshot candidate for a heatmap viewer.
  * Candidates are assumed to already belong to the requested page.
  */
-export function pickScreenshot(candidates, { device = 'all', viewportW, asOf } = {}) {
+function isLegacyShot(shot) {
+  // Screenshots captured before R1 have no separate document dimensions;
+  // their viewportW/H may actually hold the full-page image size.
+  return shot.documentW == null && shot.documentH == null
+}
+
+function shotLayoutClass(shot) {
+  if (isLegacyShot(shot)) return null
+  return layoutClassOf(shot.viewportW)
+}
+
+export function pickScreenshot(candidates, { device = 'all', viewportW, layoutClass, asOf } = {}) {
   if (!candidates?.length) return null
   const requestedWidth = Number(viewportW)
   const hasWidth = Number.isFinite(requestedWidth) && requestedWidth > 0
+  const requestedLayout = layoutClass && LAYOUT_CLASSES.includes(layoutClass) ? layoutClass : null
 
   // A specific device must match exactly: a desktop layout is not a valid
   // backdrop for mobile coordinates (and vice versa).
   let pool =
     device !== 'all' ? candidates.filter((shot) => deviceOfScreenshot(shot) === device) : candidates
   if (!pool.length) return null
+
+  // Prefer the requested layout class; screenshot candidates whose layout
+  // is unknown (legacy captures) rank below known matches.
+  if (requestedLayout) {
+    const exact = pool.filter((shot) => shotLayoutClass(shot) === requestedLayout)
+    const known = pool.filter((shot) => shotLayoutClass(shot) !== null)
+    if (exact.length) pool = exact
+    else if (known.length) pool = known
+  }
 
   // Prefer captures from on/before the requested moment (period compare);
   // fall back to the latest capture when none existed back then.
@@ -91,15 +132,17 @@ export function pickScreenshot(candidates, { device = 'all', viewportW, asOf } =
   }
 
   return [...pool].sort((a, b) => {
-    const da = deviceOfScreenshot(a)
-    const db = deviceOfScreenshot(b)
-    const rank = (d) => {
-      if (d === 'desktop') return 0
-      if (d === 'tablet') return 1
-      return 2
+    const classRank = (shot) => {
+      const cls = shotLayoutClass(shot)
+      if (requestedLayout) return cls === requestedLayout ? 0 : cls ? 1 : 2
+      if (!cls) return 1
+      return cls === 'desktop' ? 0 : cls === 'tablet' ? 1 : 2
     }
-    const rankDiff = rank(da) - rank(db)
+    const rankDiff = classRank(a) - classRank(b)
     if (rankDiff !== 0) return rankDiff
+
+    const completeDiff = Number(b.captureComplete ?? false) - Number(a.captureComplete ?? false)
+    if (completeDiff !== 0) return completeDiff
 
     if (hasWidth) {
       const widthDiff = Math.abs(a.viewportW - requestedWidth) - Math.abs(b.viewportW - requestedWidth)
@@ -110,7 +153,7 @@ export function pickScreenshot(candidates, { device = 'all', viewportW, asOf } =
   })[0]
 }
 
-export async function findPageScreenshot(pageId, { device = 'all', viewportW, asOf } = {}) {
+export async function findPageScreenshot(pageId, { device = 'all', viewportW, layoutClass, asOf } = {}) {
   if (!db || !uuidRe.test(pageId)) return null
 
   const [page] = await db
@@ -127,6 +170,9 @@ export async function findPageScreenshot(pageId, { device = 'all', viewportW, as
       storagePath: screenshots.storagePath,
       viewportW: screenshots.viewportW,
       viewportH: screenshots.viewportH,
+      documentW: screenshots.documentW,
+      documentH: screenshots.documentH,
+      captureComplete: screenshots.captureComplete,
       device: screenshots.device,
       capturedAt: screenshots.capturedAt,
       monitorUrl: syntheticMonitors.url,
@@ -140,7 +186,7 @@ export async function findPageScreenshot(pageId, { device = 'all', viewportW, as
     (shot) => shot.pageId === page.id || (shot.monitorUrl && pathnameOf(shot.monitorUrl) === page.path),
   )
 
-  return pickScreenshot(matched, { device, viewportW, asOf })
+  return pickScreenshot(matched, { device, viewportW, layoutClass, asOf })
 }
 
 export function readyThreshold() {
@@ -213,6 +259,10 @@ export async function listPages({ set }) {
       pageId: events.pageId,
       sessions: sql`count(distinct ${events.sessionId})`.mapWith(Number),
       clicks: sql`count(*) filter (where ${events.type} = 'click')`.mapWith(Number),
+      medianViewportW: sql`percentile_cont(0.5) within group (order by ${events.viewportW})`.mapWith(
+        Number,
+      ),
+      distinctWidths: sql`count(distinct ${events.viewportW})`.mapWith(Number),
     })
     .from(events)
     .where(gte(events.createdAt, since30d))
@@ -226,6 +276,7 @@ export async function listPages({ set }) {
       return {
         ...page,
         dataQuality: getDataQuality({ sessions: recent.sessions, clicks: recent.clicks }),
+        layoutClass: layoutClassOf(recent.medianViewportW),
       }
     }),
   }
@@ -346,10 +397,11 @@ export async function buildPageEvents(page, query = {}) {
   const limit = Math.min(Math.max(Number(query.limit) || 2000, 1), 5000)
 
   const seg = segmentFilters(query)
+  const layout = layoutFilter(query)
   const filters = [eq(events.pageId, id), ...rangeFilters(query.from, query.to)]
   if (device) filters.push(eq(events.device, device))
   const populationFilters = [...filters]
-  filters.push(...seg.filters)
+  filters.push(...seg.filters, ...layout.filters)
 
   const rows = await db
     .select({
@@ -413,11 +465,29 @@ export async function buildPageEvents(page, query = {}) {
     return result.map((r) => r.value).filter(Boolean)
   }
 
-  const [referrerHosts, utmSources, browserValues] = await Promise.all([
+  const [referrerHosts, utmSources, browserValues, layoutRows] = await Promise.all([
     distinctValues(events.referrerHost),
     distinctValues(events.utmSource),
     distinctValues(events.browser),
+    db
+      .select({ viewportW: events.viewportW })
+      .from(events)
+      .where(and(...populationFilters, eq(events.type, type), isNotNull(events.viewportW)))
+      .groupBy(events.viewportW)
+      .orderBy(desc(sql`count(*)`))
+      .limit(50),
   ])
+
+  const layoutCounts = new Map()
+  for (const row of layoutRows) {
+    const cls = layoutClassOf(row.viewportW)
+    if (cls) layoutCounts.set(cls, (layoutCounts.get(cls) ?? 0) + 1)
+  }
+  const layouts = LAYOUT_CLASSES.filter((cls) => layoutCounts.has(cls)).map((cls) => ({
+    layoutClass: cls,
+    distinctWidths: layoutCounts.get(cls),
+  }))
+  const dominantLayout = layouts[0]?.layoutClass ?? null
 
   return {
     page,
@@ -429,6 +499,8 @@ export async function buildPageEvents(page, query = {}) {
       utmSources,
       browsers: browserValues,
     },
+    layouts,
+    dominantLayout,
     dataQuality: getDataQuality(
       { sessions: summary.sessions, clicks: summary.clicks, truncated },
       readyThreshold(),
@@ -438,8 +510,151 @@ export async function buildPageEvents(page, query = {}) {
       device,
       limit,
       truncated,
+      layoutClass: layout.meta,
       ...seg.meta,
     },
+  }
+}
+
+const HEATMAP_GRID = 100
+
+function binRawEventsToCells(rows, mode) {
+  const cellMap = new Map()
+  for (const e of rows) {
+    const layoutClass = layoutClassOf(e.viewportW) ?? 'unknown'
+    if (mode === 'scroll') {
+      if (e.scrollDepth != null && Number.isFinite(e.scrollDepth)) {
+        const y = Math.min(HEATMAP_GRID - 1, Math.max(0, Math.floor((e.scrollDepth / 100) * HEATMAP_GRID)))
+        for (let cx = 10; cx < 90; cx += 20) {
+          const key = `${cx}|${y}|${layoutClass}`
+          const cell = cellMap.get(key) ?? { x: cx, y, layoutClass, count: 0 }
+          cell.count += 1
+          cellMap.set(key, cell)
+        }
+      }
+    } else if (
+      e.pageX != null &&
+      e.pageY != null &&
+      e.documentW > 0 &&
+      e.documentH > 0 &&
+      Number.isFinite(e.pageX) &&
+      Number.isFinite(e.pageY)
+    ) {
+      const x = Math.min(HEATMAP_GRID - 1, Math.max(0, Math.floor((e.pageX / e.documentW) * HEATMAP_GRID)))
+      const y = Math.min(HEATMAP_GRID - 1, Math.max(0, Math.floor((e.pageY / e.documentH) * HEATMAP_GRID)))
+      const key = `${x}|${y}|${layoutClass}`
+      const cell = cellMap.get(key) ?? { x, y, layoutClass, count: 0 }
+      cell.count += 1
+      cellMap.set(key, cell)
+    }
+  }
+  return [...cellMap.values()]
+}
+
+export async function pageHeatmapAggregate({ params, query, set }) {
+  if (!db) return noDb(set)
+  const { id } = params
+  if (!uuidRe.test(id)) {
+    set.status = 400
+    return { error: 'invalid_page_id' }
+  }
+
+  const [page] = await db
+    .select({ id: trackedPages.id, path: trackedPages.path })
+    .from(trackedPages)
+    .where(eq(trackedPages.id, id))
+    .limit(1)
+  if (!page) {
+    set.status = 404
+    return { error: 'page_not_found' }
+  }
+
+  const mode = eventTypes.includes(query.mode)
+    ? query.mode === 'mousemove'
+      ? 'move'
+      : query.mode
+    : 'click'
+  const rawType = mode === 'move' ? 'mousemove' : mode
+  const layoutClass = LAYOUT_CLASSES.includes(query.layoutClass) ? query.layoutClass : null
+  const seg = segmentFilters(query)
+  const platform = seg.meta.platform
+  const hasRawOnlySegment = Boolean(
+    seg.meta.visitorType ||
+      seg.meta.referrerHost ||
+      seg.meta.utmSource ||
+      seg.meta.utmCampaign ||
+      seg.meta.browser,
+  )
+
+  if (!hasRawOnlySegment) {
+    const filters = [eq(heatmapCells.pageId, id), eq(heatmapCells.mode, mode)]
+    if (layoutClass) filters.push(eq(heatmapCells.layoutClass, layoutClass))
+    if (platform) filters.push(eq(heatmapCells.platform, platform))
+
+    const bucketFilters = []
+    if (query.from) {
+      const d = new Date(query.from)
+      if (!Number.isNaN(d.getTime())) bucketFilters.push(gte(heatmapCells.bucketStart, d))
+    }
+    if (query.to) {
+      const d = new Date(query.to)
+      if (!Number.isNaN(d.getTime())) bucketFilters.push(lte(heatmapCells.bucketStart, d))
+    }
+
+    const rows = await db
+      .select({
+        cellX: heatmapCells.cellX,
+        cellY: heatmapCells.cellY,
+        layoutClass: heatmapCells.layoutClass,
+        events: sql`coalesce(sum(${heatmapCells.eventCount}), 0)`.mapWith(Number),
+      })
+      .from(heatmapCells)
+      .where(and(...filters, ...bucketFilters))
+      .groupBy(heatmapCells.cellX, heatmapCells.cellY, heatmapCells.layoutClass)
+      .limit(10_000)
+
+    if (rows.length > 0) {
+      return {
+        page,
+        mode,
+        layoutClass,
+        platform,
+        cells: rows.map((r) => ({ x: r.cellX, y: r.cellY, layoutClass: r.layoutClass, count: r.events })),
+        source: 'aggregate',
+      }
+    }
+  }
+
+  // Fallback to raw events when segment filters require raw columns or aggregates are empty.
+  const layout = layoutFilter(query)
+  const rawFilters = [
+    eq(events.pageId, id),
+    eq(events.type, rawType),
+    ...rangeFilters(query.from, query.to),
+    ...seg.filters,
+    ...layout.filters,
+  ]
+  const rawRows = await db
+    .select({
+      pageX: events.pageX,
+      pageY: events.pageY,
+      documentW: events.documentW,
+      documentH: events.documentH,
+      scrollDepth: events.scrollDepth,
+      viewportW: events.viewportW,
+    })
+    .from(events)
+    .where(and(...rawFilters))
+    .orderBy(desc(events.createdAt))
+    .limit(5000)
+
+  return {
+    page,
+    mode,
+    layoutClass,
+    platform,
+    cells: binRawEventsToCells(rawRows, mode),
+    source: 'raw',
   }
 }
 
@@ -473,9 +688,10 @@ export async function pageSessions({ params, query, set }) {
   const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 100)
 
   const seg = segmentFilters(query)
+  const layout = layoutFilter(query)
   const baseFilters = [eq(events.pageId, id), ...rangeFilters(query.from, query.to)]
   if (device) baseFilters.push(eq(events.device, device))
-  baseFilters.push(...seg.filters)
+  baseFilters.push(...seg.filters, ...layout.filters)
 
   const matchFilters = [...baseFilters, eq(events.type, type)]
   if (selector) matchFilters.push(eq(events.selector, selector))

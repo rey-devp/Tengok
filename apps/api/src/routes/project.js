@@ -3,7 +3,7 @@ import { existsSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { db } from '@tengok/db'
-import { events, projects, replaySessions } from '@tengok/db/schema'
+import { events, projects, replaySessions, screenshots } from '@tengok/db/schema'
 
 const REPLAYS_DIR = path.join(import.meta.dir, '../../../data/replays')
 
@@ -63,12 +63,36 @@ export async function rotateKey({ set }) {
   return { project: updated }
 }
 
+export async function updateScreenshotRetention({ body, set }) {
+  if (!db) return noDb(set)
+  const days = Number(body?.days)
+  if (![7, 30].includes(days)) {
+    set.status = 422
+    return { error: 'invalid_retention_days', hint: 'Use 7 or 30.' }
+  }
+  const project = await firstProject()
+  if (!project) {
+    set.status = 404
+    return { error: 'no_project' }
+  }
+  const [updated] = await db
+    .update(projects)
+    .set({ screenshotRetentionDays: days })
+    .where(eq(projects.id, project.id))
+    .returning()
+  return { project: updated }
+}
+
+const SCREENSHOTS_DIR = path.join(import.meta.dir, '../../../data/screenshots')
+
 export async function deleteAllEvents({ set }) {
   if (!db) return noDb(set)
   await db.delete(events)
   await db.delete(replaySessions)
+  await db.delete(screenshots)
   try {
     if (existsSync(REPLAYS_DIR)) rmSync(REPLAYS_DIR, { recursive: true, force: true })
+    if (existsSync(SCREENSHOTS_DIR)) rmSync(SCREENSHOTS_DIR, { recursive: true, force: true })
   } catch {
     /* files may already be gone */
   }

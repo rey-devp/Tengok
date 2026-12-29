@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
-    "./schema": "./src/schema.js"
+    "./schema": "./src/schema.js",
+    "./layout": "./src/layout.js"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4"

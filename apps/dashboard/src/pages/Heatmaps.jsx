@@ -155,7 +155,7 @@ export default function Heatmaps() {
                     </div>
                     <p className="mt-1 text-[10px] text-muted">
                       {p.dataQuality.sessions}/{p.dataQuality.readyThreshold} sesi · 30 hari
-                      terakhir
+                      terakhir{p.layoutClass ? ` · layout dominan ${p.layoutClass}` : ''}
                     </p>
                   </div>
                 )}

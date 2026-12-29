@@ -7,12 +7,14 @@ services:
     plan: free
     region: singapore
     branch: main
-    buildCommand: bun install && bun run build
-    startCommand: bun apps/api/src/index.js
+    buildCommand: bun install && bun run build && cd apps/synthetic && bunx playwright install --with-deps chromium
+    startCommand: bun run start:all
     healthCheckPath: /api/health
     envVars:
       - key: BUN_VERSION
         value: 1.3.5
       # Isi manual di dashboard Render (jangan commit secret):
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_DIRECT
         sync: false

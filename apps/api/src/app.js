@@ -12,6 +12,7 @@ import {
   listPages,
   listScreenshotJobs,
   pageEvents,
+  pageHeatmapAggregate,
   pageSessions,
   sessionEvents,
 } from './routes/pages.js'
@@ -24,7 +25,13 @@ import {
   updateMonitor,
 } from './routes/monitors.js'
 import { overview } from './routes/overview.js'
-import { deleteAllEvents, getProject, rotateKey, updateProject } from './routes/project.js'
+import {
+  deleteAllEvents,
+  getProject,
+  rotateKey,
+  updateProject,
+  updateScreenshotRetention,
+} from './routes/project.js'
 import {
   createAnalyzeJob,
   getAnalyzeJob,
@@ -70,6 +77,7 @@ const dashboardApi = new Elysia({ prefix: '/api/v1' })
   .get('/overview', overview)
   .get('/pages', listPages)
   .get('/pages/:id/events', pageEvents)
+  .get('/pages/:id/heatmap-aggregate', pageHeatmapAggregate)
   .get('/pages/:id/sessions', pageSessions)
   .get('/reports/menu-usage', menuUsageReport)
   .get('/sessions/:sessionId/events', sessionEvents)
@@ -84,6 +92,7 @@ const dashboardApi = new Elysia({ prefix: '/api/v1' })
     const shot = await findPageScreenshot(params.id, {
       device: query.device ?? 'all',
       viewportW: query.viewportW,
+      layoutClass: query.layoutClass,
       asOf: query.asOf,
     })
     if (!shot) {
@@ -130,6 +139,7 @@ const dashboardApi = new Elysia({ prefix: '/api/v1' })
   .get('/feedback/responses', listResponses)
   .get('/project', getProject)
   .patch('/project', updateProject)
+  .patch('/project/screenshot-retention', updateScreenshotRetention)
   .post('/project/rotate-key', rotateKey)
   .delete('/events', deleteAllEvents)
   .get('/screenshots/:id', async ({ params, set }) => {

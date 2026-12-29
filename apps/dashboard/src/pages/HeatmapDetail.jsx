@@ -72,6 +72,17 @@ export default function HeatmapDetail() {
   const [browser, setBrowser] = useState(() =>
     pickAllowed(saved.browser, ['all', 'chrome', 'edge', 'firefox', 'safari', 'opera', 'other'], 'all'),
   )
+  const [platform, setPlatform] = useState(() =>
+    pickAllowed(saved.platform, ['all', 'web', 'webview', 'ios', 'android'], 'all'),
+  )
+  const [layoutClass, setLayoutClass] = useState(() =>
+    pickAllowed(
+      saved.layoutClass,
+      ['all', 'mobile', 'tablet', 'desktop-small', 'desktop', 'desktop-large'],
+      'all',
+    ),
+  )
+  const [layoutLocked, setLayoutLocked] = useState(Boolean(saved.layoutClass))
   const [range, setRange] = useState(() => pickAllowed(saved.range, ['24h', '7d', '30d'], '30d'))
   const [opacity, setOpacity] = useState(() =>
     Math.min(1, Math.max(0.2, Number(saved.opacity) || 0.85)),
@@ -120,13 +131,15 @@ export default function HeatmapDetail() {
   }, [from, range])
   const referrerHost = trafficSource.startsWith('ref:') ? trafficSource.slice(4) : undefined
   const utmSource = trafficSource.startsWith('utm:') ? trafficSource.slice(4) : undefined
+  const effectiveLayoutClass = layoutClass !== 'all' ? layoutClass : (data?.dominantLayout ?? null)
   const screenshotUrl = useMemo(
     () =>
       `${api.pageScreenshot(pageId, {
         device: device === 'all' ? 'desktop' : device,
+        layoutClass: effectiveLayoutClass ?? undefined,
         asOf: compareOn && compareView === 'previous' ? previousRange.to : undefined,
       })}&v=${reloadKey}`,
-    [pageId, device, reloadKey, compareOn, compareView, previousRange],
+    [pageId, device, effectiveLayoutClass, reloadKey, compareOn, compareView, previousRange],
   )
 
   useEffect(() => {
@@ -199,6 +212,8 @@ export default function HeatmapDetail() {
           visitorType,
           trafficSource: traffic,
           browser,
+          platform,
+          layoutClass: effectiveLayoutClass,
           compareOn,
           compareView,
           selectedSelector,
@@ -222,12 +237,14 @@ export default function HeatmapDetail() {
       .pageEvents(pageId, {
         type: modeToType[mode],
         device,
+        layoutClass: layoutClass === 'all' ? undefined : layoutClass,
         from,
         limit: 2000,
         visitorType,
         referrerHost,
         utmSource,
         browser,
+        platform,
       })
       .then((res) => {
         if (!alive) return
@@ -240,7 +257,19 @@ export default function HeatmapDetail() {
     return () => {
       alive = false
     }
-  }, [pageId, mode, device, range, from, reloadKey, visitorType, trafficSource, browser])
+  }, [
+    pageId,
+    mode,
+    device,
+    layoutClass,
+    range,
+    from,
+    reloadKey,
+    visitorType,
+    trafficSource,
+    browser,
+    platform,
+  ])
 
   useEffect(() => {
     if (!compareOn) {
@@ -254,6 +283,7 @@ export default function HeatmapDetail() {
       .pageEvents(pageId, {
         type: modeToType[mode],
         device,
+        layoutClass: layoutClass === 'all' ? undefined : layoutClass,
         from: previousRange.from,
         to: previousRange.to,
         limit: 2000,
@@ -261,6 +291,7 @@ export default function HeatmapDetail() {
         referrerHost,
         utmSource,
         browser,
+        platform,
       })
       .then((res) => {
         if (!alive) return
@@ -283,6 +314,8 @@ export default function HeatmapDetail() {
     visitorType,
     trafficSource,
     browser,
+    layoutClass,
+    platform,
   ])
 
   const activeData =
@@ -327,6 +360,7 @@ export default function HeatmapDetail() {
         selector: selectedSelector,
         type: 'click',
         device,
+        layoutClass: layoutClass === 'all' ? undefined : layoutClass,
         from: compareOn && compareView === 'previous' ? previousRange.from : from,
         to: compareOn && compareView === 'previous' ? previousRange.to : undefined,
         limit: 25,
@@ -334,6 +368,7 @@ export default function HeatmapDetail() {
         referrerHost,
         utmSource,
         browser,
+        platform,
       })
       .then((res) => {
         if (!alive) return
@@ -350,6 +385,7 @@ export default function HeatmapDetail() {
     pageId,
     selectedSelector,
     device,
+    layoutClass,
     from,
     previousRange,
     compareOn,
@@ -358,6 +394,7 @@ export default function HeatmapDetail() {
     visitorType,
     trafficSource,
     browser,
+    platform,
   ])
 
   useEffect(() => {
@@ -400,10 +437,46 @@ export default function HeatmapDetail() {
     }
   }
 
-  const points = useMemo(
+  const [aggregateCells, setAggregateCells] = useState(null)
+
+  useEffect(() => {
+    let alive = true
+    const params = {
+      mode,
+      layoutClass: effectiveLayoutClass ?? undefined,
+      from: compareOn && compareView === 'previous' ? previousRange.from : from,
+      to: compareOn && compareView === 'previous' ? previousRange.to : undefined,
+    }
+    api
+      .heatmapAggregate(pageId, params)
+      .then((res) => {
+        if (!alive) return
+        if (res?.cells?.length) {
+          const max = Math.max(1, ...res.cells.map((c) => c.count))
+          setAggregateCells(
+            res.cells.map((c) => ({
+              x: (c.x + 0.5) / 100,
+              y: (c.y + 0.5) / 100,
+              weight: Math.min(1, 0.25 + (c.count / max) * 0.75),
+            })),
+          )
+        } else {
+          setAggregateCells(null)
+        }
+      })
+      .catch(() => {
+        if (alive) setAggregateCells(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [pageId, mode, effectiveLayoutClass, from, previousRange, compareOn, compareView, reloadKey])
+
+  const rawPoints = useMemo(
     () => (activeData ? toPoints(activeData.events, mode) : []),
     [activeData, mode],
   )
+  const points = aggregateCells?.length ? aggregateCells : rawPoints
   const summary = activeData?.summary ?? { total: 0, sessions: 0, clicks: 0, avgScrollDepth: 0 }
   const quality = activeData?.dataQuality ?? {
     status: summary.sessions === 0 ? 'no_data' : summary.sessions < 10 ? 'limited' : 'collecting',
@@ -483,7 +556,8 @@ export default function HeatmapDetail() {
           )}
         </div>
         <p className="text-[11px] text-muted">
-          {deviceLabel} · {rangeLabel}
+          {deviceLabel}
+          {effectiveLayoutClass ? ` · layout ${effectiveLayoutClass}` : ''} · {rangeLabel}
           {compareOn && compareView === 'previous' ? ' · periode sebelumnya' : ''}
           {segmentLabel ? ` · ${segmentLabel}` : ''} · {summary.sessions}/
           {quality.readyThreshold} sesi · {summary.total} events
@@ -518,6 +592,27 @@ export default function HeatmapDetail() {
           <option value="mobile">Mobile</option>
         </select>
 
+        {(data?.layouts?.length > 1 || layoutClass !== 'all') && (
+          <select
+            className={selectCls}
+            value={layoutClass}
+            onChange={(e) => {
+              setLayoutClass(e.target.value)
+              setLayoutLocked(e.target.value !== 'all')
+            }}
+            aria-label="Layout"
+          >
+            <option value="all">
+              {data?.dominantLayout ? `Layout dominan (${data.dominantLayout})` : 'Semua layout'}
+            </option>
+            {(data?.layouts ?? []).map((l) => (
+              <option key={l.layoutClass} value={l.layoutClass}>
+                {l.layoutClass}
+              </option>
+            ))}
+          </select>
+        )}
+
         <select
           className={selectCls}
           value={range}
@@ -527,6 +622,19 @@ export default function HeatmapDetail() {
           <option value="24h">Last 24 hours</option>
           <option value="7d">Last 7 days</option>
           <option value="30d">Last 30 days</option>
+        </select>
+
+        <select
+          className={selectCls}
+          value={platform}
+          onChange={(e) => setPlatform(e.target.value)}
+          aria-label="Platform"
+        >
+          <option value="all">All platforms</option>
+          <option value="web">Web</option>
+          <option value="webview">WebView</option>
+          <option value="ios">iOS</option>
+          <option value="android">Android</option>
         </select>
 
         <select
@@ -720,7 +828,7 @@ export default function HeatmapDetail() {
                 />
               )}
               {shotState === 'ready' && (
-                <HeatmapCanvas points={points} opacity={opacity} />
+                <HeatmapCanvas points={points} mode={mode} opacity={opacity} />
               )}
 
               {shotState === 'loading' && (
@@ -785,7 +893,7 @@ export default function HeatmapDetail() {
               <span className="flex items-center gap-1.5">
                 <Info size={12} />
                 {shotState === 'ready'
-                  ? 'Screenshot halaman asli · koordinat dokumen ternormalisasi.'
+                  ? `Screenshot halaman asli${effectiveLayoutClass ? ` (layout ${effectiveLayoutClass})` : ''} · event hanya dari layout yang kompatibel; event tanpa dimensi valid dikesampingkan.`
                   : 'Menunggu screenshot halaman dari synthetic worker.'}
               </span>
               <span className="flex items-center gap-3">

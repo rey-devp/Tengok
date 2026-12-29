@@ -105,13 +105,59 @@ cd apps/synthetic
 bunx playwright install chromium
 cd ../..
 
-# 5. Start all three services (in separate terminals)
+# 5. Start services (all-in-one or separate terminals for dev)
+bun run start:all      # API + dashboard build + synthetic worker in one process
+
+# Or for local development with hot reload:
 bun run dev:api        # http://localhost:3001/api/health
-bun run dev:synthetic  # polls scheduled checks every 15s
+bun run dev:synthetic  # polls scheduled checks, aggregations & retention every 15s
 bun run dev:dashboard  # http://localhost:5173
 ```
 
 Open the dashboard, navigate to **Demo site**, enable tracking, and interact with the page — events will appear under **Heatmaps** within a few seconds.
+
+## 📲 Installation (Web & Mobile)
+
+All installation paths send the same event contract to `POST /api/v1/collect`.
+
+### 1. Standard website (Script tag)
+
+```html
+<script async src="https://api.example.com/tengok.js"
+        data-key="tk_..."></script>
+```
+
+Optional attributes: `data-platform="web"`, `data-app-version="1.0.0"`.
+
+### 2. SPA / Bundled app (`@tengok/sdk`)
+
+```ts
+import { initTengok } from '@tengok/sdk'
+
+initTengok({
+  key: process.env.NEXT_PUBLIC_TENGOK_KEY!,
+  endpoint: 'https://api.example.com/api/v1/collect',
+  platform: 'web',
+})
+```
+
+### 3. Mobile WebView / Hybrid
+
+Load `tengok.js` inside the WebView and initialize via `window.TengokBridge.init(...)` or postMessage `{ type: 'tengok:init', payload: { key, endpoint, platform: 'webview', appVersion } }`. Dispatch `tengok:screen` when switching routes to reset scroll depth per screen. See `examples/webview-demo.html` for a runnable example.
+
+### 4. Mobile Native (Skeleton SDKs)
+
+- **Android (Kotlin):** [`packages/sdk-android`](packages/sdk-android/README.md)
+- **iOS (Swift):** [`packages/sdk-ios`](packages/sdk-ios/README.md)
+
+## 🚢 Single-Service Deployment (Render)
+
+`render.yaml` deploys the dashboard static build, Elysia API, SDK endpoints, and Node.js Playwright worker as **one Web Service**:
+
+- **Build command:** `bun install && bun run build && cd apps/synthetic && bunx playwright install --with-deps chromium`
+- **Start command:** `bun run start:all` (runs `scripts/start-all.mjs`, forwarding `SIGINT`/`SIGTERM` and restarting the worker if it exits unexpectedly)
+- **Health check:** `/api/health`
+- **Storage note:** Screenshots and session replays require a persistent disk or object storage in production.
 
 ## ⚙ Environment Variables
 
@@ -119,16 +165,20 @@ Open the dashboard, navigate to **Demo site**, enable tracking, and interact wit
 | :--- | :---: | :--- | :--- |
 | `DATABASE_URL` | Yes | API, worker | Pooled PostgreSQL connection string |
 | `DATABASE_URL_DIRECT` | Recommended | `drizzle-kit` | Direct PostgreSQL connection string for migrations |
-| `API_PORT` | No | API | Server port (default: `3001`) |
+| `PORT` / `API_PORT` | No | API | Server port (`PORT` takes precedence, default: `3001`) |
 | `DASHBOARD_ORIGIN` | No | API | Allowed CORS origin (default: reflects request origin) |
 | `ADMIN_PASSWORD` | No | API | Enables dashboard login & session guard when set |
 | `EVENT_RETENTION_DAYS` | No | worker | Event retention window in days (default: `30`) |
+| `REPLAY_RETENTION_DAYS` | No | worker | Replay retention window in days (default: `30`) |
+| `SCREENSHOT_RETENTION_DAYS` | No | worker | Default screenshot retention (per-project DB setting `7`/`30` takes precedence) |
+| `SCREENSHOT_ALLOW_PRIVATE_ORIGINS` | No | worker | Set `true` in local dev to capture `localhost`/private URLs |
 | `TENGOK_API_URL` | No | dashboard (dev) | Vite proxy target (default: `http://localhost:3001`) |
 
 ## 🛠 Scripts
 
 | Command | Description |
 | :--- | :--- |
+| `bun run start:all` | Start API (with built dashboard) + synthetic worker under one supervisor |
 | `bun run dev:api` | Start the Elysia API in watch mode |
 | `bun run dev:dashboard` | Start the Vite dashboard dev server |
 | `bun run dev:synthetic` | Start the Playwright synthetic worker loop |

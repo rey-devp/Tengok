@@ -22,6 +22,7 @@ export const projects = pgTable('projects', {
   id: uuid('id').defaultRandom().primaryKey(),
   name: text('name').notNull(),
   apiKey: text('api_key').notNull().unique(),
+  screenshotRetentionDays: integer('screenshot_retention_days').notNull().default(30),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 })
 
@@ -49,6 +50,10 @@ export const screenshots = pgTable(
     storagePath: text('storage_path').notNull(),
     viewportW: integer('viewport_w').notNull(),
     viewportH: integer('viewport_h').notNull(),
+    documentW: integer('document_w'),
+    documentH: integer('document_h'),
+    captureComplete: boolean('capture_complete').notNull().default(false),
+    captureWarnings: jsonb('capture_warnings').notNull().default([]),
     device: text('device').notNull().default('desktop'),
     source: text('source').notNull().default('synthetic'),
     capturedAt: timestamp('captured_at', { withTimezone: true }).defaultNow().notNull(),
@@ -69,6 +74,13 @@ export const events = pgTable(
     sessionId: uuid('session_id').notNull(),
     visitorId: uuid('visitor_id'),
     visitorType: text('visitor_type').notNull().default('unknown'),
+    platform: text('platform').notNull().default('web'),
+    appVersion: text('app_version'),
+    screenName: text('screen_name'),
+    screenW: integer('screen_w'),
+    screenH: integer('screen_h'),
+    locale: text('locale'),
+    elementKey: text('element_key'),
     referrerHost: text('referrer_host'),
     utmSource: text('utm_source'),
     utmMedium: text('utm_medium'),
@@ -258,6 +270,84 @@ export const replayChunks = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [unique('replay_chunks_session_seq_uq').on(t.replaySessionId, t.seq)],
+)
+
+export const heatmapCells = pgTable(
+  'heatmap_cells',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => trackedPages.id, { onDelete: 'cascade' }),
+    mode: text('mode').notNull(),
+    layoutClass: text('layout_class').notNull(),
+    platform: text('platform').notNull().default('web'),
+    cellX: integer('cell_x').notNull(),
+    cellY: integer('cell_y').notNull(),
+    bucketStart: timestamp('bucket_start', { withTimezone: true }).notNull(),
+    eventCount: integer('event_count').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique('heatmap_cells_key_uq').on(
+      t.projectId,
+      t.pageId,
+      t.mode,
+      t.layoutClass,
+      t.platform,
+      t.cellX,
+      t.cellY,
+      t.bucketStart,
+    ),
+    index('heatmap_cells_page_mode_idx').on(t.pageId, t.mode, t.layoutClass, t.bucketStart),
+  ],
+)
+
+export const sessionSummaries = pgTable(
+  'session_summaries',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id').notNull(),
+    visitorId: uuid('visitor_id'),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+    pagesCount: integer('pages_count').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+    scrolls: integer('scrolls').notNull().default(0),
+    moves: integer('moves').notNull().default(0),
+    maxScrollDepth: integer('max_scroll_depth').notNull().default(0),
+    platform: text('platform').notNull().default('web'),
+    device: text('device').notNull().default('desktop'),
+    browser: text('browser'),
+    primaryLayoutClass: text('primary_layout_class'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [unique('session_summaries_project_session_uq').on(t.projectId, t.sessionId)],
+)
+
+export const pageDailySummaries = pgTable(
+  'page_daily_summaries',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => trackedPages.id, { onDelete: 'cascade' }),
+    day: timestamp('day', { withTimezone: true }).notNull(),
+    sessions: integer('sessions').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+    scrollDepthAvg: integer('scroll_depth_avg').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [unique('page_daily_summaries_page_day_uq').on(t.pageId, t.day)],
 )
 
 export const lighthouseJobs = pgTable('lighthouse_jobs', {
